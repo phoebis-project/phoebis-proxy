@@ -130,6 +130,11 @@ pub struct Settings {
     pub upstream: Upstream,
 }
 
+/// A host name without the root's dot. One trailing dot names the DNS root and is no part of the name.
+pub(crate) fn without_root(host: &str) -> &str {
+    host.strip_suffix('.').unwrap_or(host)
+}
+
 /// Splits `host:port`, the form of a `CONNECT` target and of the upstream. An IPv6 address stands in brackets, and its
 /// host comes back without them. A name with an empty label is no host, one trailing dot aside.
 pub(crate) fn authority(text: &str) -> Option<(&str, u16)> {
@@ -146,16 +151,12 @@ pub(crate) fn authority(text: &str) -> Option<(&str, u16)> {
     }
     // One trailing dot is the root's, and each label ahead of it holds a byte or more, so a name with a dot pair is
     // no host and never reaches the lookup.
-    let name = host
-        .strip_suffix('.')
-        .unwrap_or(host)
-        .split('.')
-        .all(|label| {
-            !label.is_empty()
-                && label
-                    .bytes()
-                    .all(|byte| byte.is_ascii_alphanumeric() || matches!(byte, b'-' | b'_'))
-        });
+    let name = without_root(host).split('.').all(|label| {
+        !label.is_empty()
+            && label
+                .bytes()
+                .all(|byte| byte.is_ascii_alphanumeric() || matches!(byte, b'-' | b'_'))
+    });
     name.then_some((host, port))
 }
 

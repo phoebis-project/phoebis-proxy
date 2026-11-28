@@ -11,7 +11,7 @@ use tokio::io::{copy, AsyncWrite, AsyncWriteExt};
 use tokio::net::TcpStream;
 use tokio::time::{sleep, timeout, Sleep};
 
-use crate::config::Upstream;
+use crate::config::{without_root, Upstream};
 
 /// How long the connection to a destination may take, the lookup of its name included.
 const CONNECT_TIMEOUT: Duration = Duration::from_secs(10);
@@ -30,7 +30,7 @@ const FEATURE_HOSTS: [&str; 2] = ["api.anthropic.com", "mcp-proxy.anthropic.com"
 /// without a trailing dot, and the target itself for each other target. A tunnel of a feature host to itself would let
 /// the client finish its TLS with the real host and send it the router key.
 pub(crate) fn destination<'a>(host: &'a str, port: u16, upstream: &'a Upstream) -> (&'a str, u16) {
-    let name = host.strip_suffix('.').unwrap_or(host);
+    let name = without_root(host);
     if port == 443
         && FEATURE_HOSTS
             .iter()
@@ -116,5 +116,22 @@ impl<W: AsyncWrite + Unpin> AsyncWrite for Limited<W> {
 
     fn poll_shutdown(mut self: Pin<&mut Self>, cx: &mut Context<'_>) -> Poll<io::Result<()>> {
         Pin::new(&mut self.inner).poll_shutdown(cx)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_feature_host_with_a_root_dot_goes_to_the_upstream() {
+        let upstream = Upstream {
+            host: "router.example".to_string(),
+            port: 8443,
+        };
+        assert_eq!(
+            destination("api.anthropic.com.", 443, &upstream),
+            ("router.example", 8443)
+        );
     }
 }
