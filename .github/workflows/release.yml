@@ -50,6 +50,8 @@ jobs:
           form='^[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.]+)?$'
           printf '%s' "$version" | grep -Eq "$form" \
             || { echo "Cargo.toml states a package version that is not X.Y.Z or X.Y.Z-suffix"; exit 1; }
+          # The heading is compared as fixed text and never as a pattern: a line matches where it is the heading or
+          # goes on behind it with a space.
           section() {
             awk -v heading="## $1" '$0 == heading || index($0, heading " ") == 1 { found = 1 } END { exit !found }' \
               docs/site/changelog.md
@@ -291,8 +293,8 @@ jobs:
           while IFS= read -r tag; do [ -n "$tag" ] && args+=(-t "$tag"); done <<< "$TAGS"
           refs=()
           for digest in *; do refs+=("$IMAGE@sha256:$digest"); done
-          # The step ends here where the tags lack the version's own tag. Without this line the job would move latest
-          # and upload the archives of a version whose image has no tag.
+          # The step ends here where the tags lack the version's own tag. Without this line the job would write the
+          # other tags and upload the archives of a version that no image tag names.
           grep -qxF "$IMAGE:$VERSION" <<< "$TAGS"
           # The dry run prints the list that these references make and pushes nothing. Its output goes into a variable
           # rather than a pipe, so a dry run that fails ends the step with its own status. A list that lacks a platform
