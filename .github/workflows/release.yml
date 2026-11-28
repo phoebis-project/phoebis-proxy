@@ -11,6 +11,7 @@ on:
       - Cargo.lock
       - Cargo.toml
       - Dockerfile
+      - LICENSE
       - rust-toolchain.toml
   release:
     types: [published]

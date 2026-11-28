@@ -3,10 +3,10 @@
 ## Releasing
 
 A release publishes five archives with one `SHA256SUMS` file, and an image for two platforms. The `Release` workflow
-runs on a published release, on a manual dispatch, and on a pull request that touches one of its six inputs:
-`.dockerignore`, `.github/workflows/release.yml`, `Cargo.lock`, `Cargo.toml`, `Dockerfile` and `rust-toolchain.toml`. It
-runs on no push, so a change to `src/` gets its release build with the next dry run or release, and the `Tests` workflow
-covers it until then. To release:
+runs on a published release, on a manual dispatch, and on a pull request that touches one of its seven inputs:
+`.dockerignore`, `.github/workflows/release.yml`, `Cargo.lock`, `Cargo.toml`, `Dockerfile`, `LICENSE` and
+`rust-toolchain.toml`. It runs on no push, so a change to `src/` gets its release build with the next dry run or
+release, and the `Tests` workflow covers it until then. To release:
 
 1. On the day of the release, resolve the Dockerfile's one pinned digest again, the runtime base's, under the tag that
    the comment above its `FROM` line names. `docker buildx imagetools inspect <tag>` prints the tag's current digest.
