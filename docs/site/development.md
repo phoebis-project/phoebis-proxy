@@ -14,13 +14,13 @@ release, and the `Tests` workflow covers it until then. To release:
    change to `main`. A release on a later day than its dry run resolves the digest again, and a tag that moved by then
    takes a new commit and a new dry run. A base update reaches a published image with the next release and no earlier,
    and a version tag stays on the one build that its release made.
-2. Set `version` under `[package]` in `Cargo.toml` to the version (`X.Y.Z`, or `X.Y.Z-rc.1` for a prerelease), rename
-   the changelog's `## Unreleased` heading to `## X.Y.Z`, or write that section where no change opened one, and merge to
-   `main`. The changelog's heading and the release's tag are the version exactly as this step sets it, a suffix
-   included: `## X.Y.Z-rc.1` and the tag `X.Y.Z-rc.1` for a prerelease. A version with a suffix is a prerelease: its
-   image takes none of the tags `X.Y`, `X` and `latest`, and step 3 creates its release as a prerelease. The version
-   change moves `Cargo.lock` too: run `cargo update --workspace` to write it and commit both files, since each build
-   runs with `--locked`.
+2. Set `version` under `[package]` in `Cargo.toml` to the version (`X.Y.Z`, or `X.Y.Z-rc.1` for a prerelease), and
+   rename the changelog's `## Unreleased` heading to `## X.Y.Z`, or write that section where no change opened one. The
+   version change moves `Cargo.lock` too: run `cargo update --workspace` to write it and commit both files with the
+   changelog, since each build runs with `--locked`. Then merge that one commit to `main`. The changelog's heading and
+   the release's tag are the version exactly as this step sets it, a suffix included: `## X.Y.Z-rc.1` and the tag
+   `X.Y.Z-rc.1` for a prerelease. A version with a suffix is a prerelease: its image takes none of the tags `X.Y`, `X`
+   and `latest`, and step 3 creates its release as a prerelease.
 3. Run the manual dispatch as the dry run on the head of `main` once the changes of steps 1 and 2 are on it, also for a
    release whose step 1 moved no pin. Then create the release on GitHub with the tag `X.Y.Z`, no `v` prefix, at the
    commit that the dry run proved, with the version as its title and a link to the [changelog](changelog.md) page in its
