@@ -330,6 +330,18 @@ jobs:
           list=$(docker buildx imagetools create --dry-run "${refs[@]}")
           jq -e '[.manifests[] | select(.platform.os == "linux") | .platform.architecture] | unique
                  | (["amd64", "arm64"] - .) == []' <<< "$list"
+          # A version's tag stays on the build that its release made, so the step ends here where the registry holds
+          # the tag on other members than this run's. A tag that the registry does not hold passes, and so does a tag
+          # on this run's own members, which a second run of the failed jobs alone makes again. A read that fails for
+          # another reason ends the step.
+          if held=$(docker buildx imagetools inspect --raw "$IMAGE:$VERSION" 2> "$RUNNER_TEMP/version-tag.err"); then
+            members='[.manifests[].digest] | sort'
+            [ "$(jq -c "$members" <<< "$held")" = "$(jq -c "$members" <<< "$list")" ] \
+              || { echo "the registry holds '$IMAGE:$VERSION' on another list, so this run writes no tag"; exit 1; }
+          elif ! grep -q -F -e "$IMAGE:$VERSION: not found" "$RUNNER_TEMP/version-tag.err"; then
+            cat "$RUNNER_TEMP/version-tag.err"
+            exit 1
+          fi
           docker buildx imagetools create "${args[@]}" "${refs[@]}"
       - env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
