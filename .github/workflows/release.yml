@@ -276,6 +276,25 @@ jobs:
           merge-multiple: true
           path: ${{ runner.temp }}/assets
           pattern: asset-*
+      # The five targets stand here a second time: the matrix that names them stands in the job binary, and a job
+      # cannot read the matrix of another job. A second attempt of this job can find a part of the archives, and the
+      # step ends the job ahead of each tag where one is missing.
+      - run: |
+          missing=0
+          for target in \
+            aarch64-apple-darwin \
+            aarch64-unknown-linux-musl \
+            x86_64-apple-darwin \
+            x86_64-pc-windows-msvc \
+            x86_64-unknown-linux-musl
+          do
+            case "$target" in
+              *-windows-*) archive="phoebis-proxy-$VERSION-$target.zip" ;;
+              *) archive="phoebis-proxy-$VERSION-$target.tar.gz" ;;
+            esac
+            [ -f "$RUNNER_TEMP/assets/$archive" ] || { echo "the archive $archive is missing"; missing=1; }
+          done
+          exit "$missing"
       - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
       - uses: docker/login-action@dbcb813823bdd20940b903addbd779551569679f # v4.6.0
         with:

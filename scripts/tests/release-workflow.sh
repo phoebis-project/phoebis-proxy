@@ -157,3 +157,17 @@ expect_status "a dispatch of 0.1.0-rc-1" 0
 tree=$(new_tree 0.1.0-1-rc 0.1.0-1-rc)
 run_block "$tmp/decide.sh" "$tree" EVENT=workflow_dispatch
 expect_status "a dispatch of 0.1.0-1-rc" 0
+
+# The .zip is the one archive with a branch of its own, so the first run leaves it out alone.
+block publish '~is missing' > "$tmp/archives.sh"
+runner=$(mktemp -d "$tmp/runner.XXXXXX")
+mkdir "$runner/assets"
+touch "$runner/assets/phoebis-proxy-0.1.0-aarch64-apple-darwin.tar.gz" \
+  "$runner/assets/phoebis-proxy-0.1.0-aarch64-unknown-linux-musl.tar.gz" \
+  "$runner/assets/phoebis-proxy-0.1.0-x86_64-apple-darwin.tar.gz" \
+  "$runner/assets/phoebis-proxy-0.1.0-x86_64-unknown-linux-musl.tar.gz"
+run_block "$tmp/archives.sh" "$runner" RUNNER_TEMP="$runner" VERSION=0.1.0
+expect_status "a publish whose assets lack the .zip" 1
+touch "$runner/assets/phoebis-proxy-0.1.0-x86_64-pc-windows-msvc.zip"
+run_block "$tmp/archives.sh" "$runner" RUNNER_TEMP="$runner" VERSION=0.1.0
+expect_status "a publish whose assets hold the five archives" 0
