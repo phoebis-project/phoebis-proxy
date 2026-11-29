@@ -45,8 +45,10 @@ release, and the `Tests` workflow covers it until then. To release:
    as `phoebis-proxy-{VERSION}-{TARGET}.tar.gz`, or `.zip` for Windows. Once each image and each archive has passed, the
    run checks that each of the five archives is there, that the version's own tag is among the tags to write and that
    the pushed digests make a manifest list with amd64 and arm64, and it writes no tag where one of the three checks
-   fails. It writes no tag either where the registry holds the version's tag on another list than this run's. It then
-   publishes that list at `ghcr.io/phoebis-project/phoebis-proxy` under `X.Y.Z`, `X.Y`, `X` (from major 1), `latest` and
+   fails. It writes no tag either where the registry holds the version's tag on another list than this run's. Directly
+   ahead of the tags the run reads the release again and writes no tag where the release is gone or a draft, where its
+   tag or its mark differs from the published one's, or where the tag names another commit. It then publishes this run's
+   list at `ghcr.io/phoebis-project/phoebis-proxy` under `X.Y.Z`, `X.Y`, `X` (from major 1), `latest` and
    `sha-<short sha>`, with none of `X.Y`, `X` and `latest` for a prerelease, and uploads the five archives with
    `SHA256SUMS` to the release.
 
