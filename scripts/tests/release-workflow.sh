@@ -126,8 +126,8 @@ new_publish_case() {
 # Copies registry/tags to tags.before, then runs the block of the step that writes the tags inside <case-dir>/digests
 # through run_block, with the stand-ins' directory in front of PATH, RUNNER_TEMP=<case-dir>,
 # FAKE_REGISTRY=<case-dir>/registry, an invented IMAGE, VERSION=0.1.0 and the TAGS of that version. It also sets
-# FAKE_GITHUB=<case-dir>/github, GH_TOKEN to an invented value, RELEASE_ID=1, EVENT_TAG=0.1.0, EVENT_PRERELEASE=false
-# and GITHUB_SHA to the case's commit.
+# FAKE_GITHUB=<case-dir>/github, GH_TOKEN to an invented value, RELEASE_ID=1, EVENT_PRERELEASE=false and GITHUB_SHA to
+# the case's commit.
 # Ends with FAIL ahead of the block where a stand-in of scripts/tests/release-workflow-bin is missing or not executable,
 # since the shell's search skips a file with no execute bit and the block would then call another tool of that name.
 run_tag_step() {
@@ -141,7 +141,7 @@ run_tag_step() {
   cp -R "$dir/registry/tags" "$dir/tags.before"
   run_block "$tmp/tags.sh" "$dir/digests" PATH="$bin:$PATH" RUNNER_TEMP="$dir" FAKE_REGISTRY="$dir/registry" \
     IMAGE="$image" VERSION=0.1.0 TAGS="$tags" FAKE_GITHUB="$dir/github" GH_TOKEN=invented-token RELEASE_ID=1 \
-    EVENT_TAG=0.1.0 EVENT_PRERELEASE=false GITHUB_SHA="$commit" "$@"
+    EVENT_PRERELEASE=false GITHUB_SHA="$commit" "$@"
 }
 
 # FAIL <case> where registry/tags differs from tags.before.
@@ -224,7 +224,7 @@ tree=$(new_tree 0.1.0-1-rc 0.1.0-1-rc)
 run_block "$tmp/decide.sh" "$tree" EVENT=workflow_dispatch
 expect_status "a dispatch of 0.1.0-1-rc" 0
 
-# The .zip is the one archive with a branch of its own, so the first run leaves it out alone.
+# The .zip is the one archive with an ending of its own, so the first run leaves it out alone.
 block publish '~is missing' > "$tmp/archives.sh"
 runner=$(mktemp -d "$tmp/runner.XXXXXX")
 mkdir "$runner/assets"

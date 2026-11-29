@@ -48,8 +48,9 @@ jobs:
           # The form here and the changelog's section below are checked on each event, so a pull request or a dry run
           # shows what a release would be refused for before the release and its tag exist. The tag below reads the
           # same pattern, so no version passes here that a release refuses for its form.
-          part='(0|[1-9][0-9]*|[0-9]*[A-Za-z-][0-9A-Za-z-]*)'
-          form="^(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)(-$part(\.$part)*)?\$"
+          num='(0|[1-9][0-9]*)'
+          part="($num|[0-9]*[A-Za-z-][0-9A-Za-z-]*)"
+          form="^$num\.$num\.$num(-$part(\.$part)*)?\$"
           printf '%s' "$version" | grep -Eq "$form" \
             || { echo "Cargo.toml states a package version that is not X.Y.Z or X.Y.Z-suffix"; exit 1; }
           # The heading is compared as fixed text and never as a pattern: a line matches where it is the heading or
@@ -281,17 +282,14 @@ jobs:
       # step ends the job ahead of each tag where one is missing.
       - run: |
           missing=0
-          for target in \
-            aarch64-apple-darwin \
-            aarch64-unknown-linux-musl \
-            x86_64-apple-darwin \
-            x86_64-pc-windows-msvc \
-            x86_64-unknown-linux-musl
+          for archive in \
+            aarch64-apple-darwin.tar.gz \
+            aarch64-unknown-linux-musl.tar.gz \
+            x86_64-apple-darwin.tar.gz \
+            x86_64-pc-windows-msvc.zip \
+            x86_64-unknown-linux-musl.tar.gz
           do
-            case "$target" in
-              *-windows-*) archive="phoebis-proxy-$VERSION-$target.zip" ;;
-              *) archive="phoebis-proxy-$VERSION-$target.tar.gz" ;;
-            esac
+            archive="phoebis-proxy-$VERSION-$archive"
             [ -f "$RUNNER_TEMP/assets/$archive" ] || { echo "the archive $archive is missing"; missing=1; }
           done
           exit "$missing"
@@ -315,7 +313,6 @@ jobs:
             type=sha,prefix=sha-
       - env:
           EVENT_PRERELEASE: ${{ github.event.release.prerelease }}
-          EVENT_TAG: ${{ github.event.release.tag_name }}
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           RELEASE_ID: ${{ github.event.release.id }}
           TAGS: ${{ steps.meta.outputs.tags }}
@@ -349,16 +346,16 @@ jobs:
           # A release or its tag can change behind the event while the legs build. So both are read again here, and the
           # step writes no tag where one differs from the publication. No line prints a value of an answer.
           release=$(gh api "repos/$GITHUB_REPOSITORY/releases/$RELEASE_ID" 2> /dev/null) \
-            || { echo "the release of '$EVENT_TAG' is gone"; exit 1; }
+            || { echo "the release of '$VERSION' is gone"; exit 1; }
           [ "$(jq -r '.draft' <<< "$release")" = false ] \
-            || { echo "the release of '$EVENT_TAG' is a draft again"; exit 1; }
-          [ "$(jq -r '.tag_name' <<< "$release")" = "$EVENT_TAG" ] \
-            || { echo "the release of this run no longer names the tag '$EVENT_TAG'"; exit 1; }
+            || { echo "the release of '$VERSION' is a draft again"; exit 1; }
+          [ "$(jq -r '.tag_name' <<< "$release")" = "$VERSION" ] \
+            || { echo "the release of this run no longer names the tag '$VERSION'"; exit 1; }
           [ "$(jq -r '.prerelease' <<< "$release")" = "$EVENT_PRERELEASE" ] \
-            || { echo "the prerelease mark of the release '$EVENT_TAG' changed behind its publication"; exit 1; }
-          tagged=$(gh api "repos/$GITHUB_REPOSITORY/commits/refs/tags/$EVENT_TAG" 2> /dev/null) || tagged='{}'
+            || { echo "the prerelease mark of the release '$VERSION' changed behind its publication"; exit 1; }
+          tagged=$(gh api "repos/$GITHUB_REPOSITORY/commits/refs/tags/$VERSION" 2> /dev/null) || tagged='{}'
           [ "$(jq -r '.sha // empty' <<< "$tagged")" = "$GITHUB_SHA" ] \
-            || { echo "the tag '$EVENT_TAG' no longer names the commit of this run"; exit 1; }
+            || { echo "the tag '$VERSION' no longer names the commit of this run"; exit 1; }
           docker buildx imagetools create "${args[@]}" "${refs[@]}"
       - env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
