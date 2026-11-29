@@ -3,9 +3,13 @@
 # runs it under bash -e against a throwaway tree, with the event's values in its environment and a GITHUB_OUTPUT file of
 # its own. The cases pin the refusals of the release arm of the guard's step, which no run short of a release reaches,
 # and the changelog section check of its other arm, which no run over the real tree can fail, since the real changelog
-# holds the version's section. A step is selected by its id or by a text of its block, so no step needs an id for a
-# case. The yaml module of python3 reads the workflow where it loads, and yq otherwise, since a host or a runner image
-# can hold one of the two alone.
+# holds the version's section. The cases of the version's form run versions other than the one that the real tree holds,
+# each on a tree with its own section, so the pattern alone decides. The archive check of the job publish runs with the
+# .zip missing and then with the five archives, since no run short of a release reaches that job. The step that writes
+# the image's tags runs with the stand-ins for docker and gh under scripts/tests/release-workflow-bin, which answer from
+# a fake registry and from files of invented answers, so the step reaches neither the registry nor GitHub. A step is
+# selected by its id or by a text of its block, so no step needs an id for a case. The yaml module of python3 reads the
+# workflow where it loads, and yq otherwise, since a host or a runner image can hold one of the two alone.
 set -euo pipefail
 
 here=$(cd "$(dirname "$0")/../.." && pwd)
@@ -127,7 +131,7 @@ new_publish_case() {
 # through run_block, with the stand-ins' directory in front of PATH, RUNNER_TEMP=<case-dir>,
 # FAKE_REGISTRY=<case-dir>/registry, an invented IMAGE, VERSION=0.1.0 and the TAGS of that version. It also sets
 # FAKE_GITHUB=<case-dir>/github, GH_TOKEN to an invented value, RELEASE_ID=1, EVENT_PRERELEASE=false and GITHUB_SHA to
-# the case's commit.
+# the case's commit. A NAME=value of the caller replaces the helper's, since env keeps the last value of a name.
 # Ends with FAIL ahead of the block where a stand-in of scripts/tests/release-workflow-bin is missing or not executable,
 # since the shell's search skips a file with no execute bit and the block would then call another tool of that name.
 run_tag_step() {
@@ -210,12 +214,27 @@ expect_status "a dispatch of 0.1.0-rc.01" 1
 tree=$(new_tree 0.1.0-rc..1 0.1.0-rc..1)
 run_block "$tmp/decide.sh" "$tree" EVENT=workflow_dispatch
 expect_status "a dispatch of 0.1.0-rc..1" 1
+tree=$(new_tree 0a1.0 0a1.0)
+run_block "$tmp/decide.sh" "$tree" EVENT=workflow_dispatch
+expect_status "a dispatch of 0a1.0" 1
+tree=$(new_tree 0.1a0 0.1a0)
+run_block "$tmp/decide.sh" "$tree" EVENT=workflow_dispatch
+expect_status "a dispatch of 0.1a0" 1
+tree=$(new_tree 0.1.0-rc+1 0.1.0-rc+1)
+run_block "$tmp/decide.sh" "$tree" EVENT=workflow_dispatch
+expect_status "a dispatch of 0.1.0-rc+1" 1
 tree=$(new_tree 0.1.0-rc-1 0.1.0-rc-1)
 run_block "$tmp/decide.sh" "$tree" EVENT=workflow_dispatch
 expect_status "a dispatch of 0.1.0-rc-1" 0
 tree=$(new_tree 0.1.0-1-rc 0.1.0-1-rc)
 run_block "$tmp/decide.sh" "$tree" EVENT=workflow_dispatch
 expect_status "a dispatch of 0.1.0-1-rc" 0
+tree=$(new_tree 1.0.0-rc.1.2 1.0.0-rc.1.2)
+run_block "$tmp/decide.sh" "$tree" EVENT=workflow_dispatch
+expect_status "a dispatch of 1.0.0-rc.1.2" 0
+tree=$(new_tree 1.0.0-a 1.0.0-a)
+run_block "$tmp/decide.sh" "$tree" EVENT=workflow_dispatch
+expect_status "a dispatch of 1.0.0-a" 0
 
 # The .zip is the one archive with an ending of its own, so the first run leaves it out alone.
 block publish '~is missing' > "$tmp/archives.sh"
@@ -266,8 +285,8 @@ run_tag_step "$dir"
 expect_status "a publish whose registry fails the read of the version tag" 1
 expect_tags_unmoved "a publish whose registry fails the read of the version tag" "$dir"
 
-# The first case holds each answer as published. Each other case changes one answer of the release or of its tag, so
-# its own stop alone can end the step.
+# The first case holds each answer as published. Each other case, but the one where the release and the event both carry
+# the prerelease mark, changes one answer of the release or of its tag, so its own stop alone can end the step.
 dir=$(new_publish_case)
 run_tag_step "$dir"
 expect_status "a publish whose release and release tag stand as published" 0
@@ -292,7 +311,8 @@ printf '{"draft":false,"prerelease":true,"tag_name":"0.1.0"}\n' > "$dir/github/r
 run_tag_step "$dir"
 expect_status "a publish whose release is marked as a prerelease" 1
 expect_tags_unmoved "a publish whose release is marked as a prerelease" "$dir"
-# The event's mark is the one that the release must keep, so a release that was published as a prerelease gets its tags.
+# The event's mark is the one that the release must keep, and the block reads no suffix, so a release that was published
+# as a prerelease gets its tags.
 dir=$(new_publish_case)
 printf '{"draft":false,"prerelease":true,"tag_name":"0.1.0"}\n' > "$dir/github/release.json"
 run_tag_step "$dir" EVENT_PRERELEASE=true
