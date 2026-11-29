@@ -29,3 +29,6 @@ jobs:
       # compiles the package with the features a release has.
       - run: cargo build --locked
       - run: cargo test --locked
+      # The release workflow runs each block that the script reads on ubuntu-24.04, so its cases run on this leg alone.
+      - if: matrix.os == 'ubuntu-24.04'
+        run: bash scripts/tests/release-workflow.sh
