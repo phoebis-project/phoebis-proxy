@@ -25,7 +25,8 @@ release, and the `Tests` workflow covers it until then. To release:
    release whose step 1 moved no pin. Then create the release on GitHub with the tag `X.Y.Z`, no `v` prefix, at the
    commit that the dry run proved, with the version as its title and a link to the [changelog](changelog.md) page in its
    notes. Create the release of a version with a suffix as a prerelease. Publishing it starts the workflow.
-4. On each event the guard refuses a package version that is not `X.Y.Z` or `X.Y.Z-suffix`
+4. On each event the guard refuses a package version that is not `X.Y.Z` or `X.Y.Z-suffix`, which holds for a number
+   with a leading zero and for an empty part of a suffix too
    (`Cargo.toml states a package version that is not X.Y.Z or X.Y.Z-suffix`). On a pull request and on a dry run it
    refuses a changelog with no section for that version
    (`docs/site/changelog.md has no '## {version}' section for the package version`), so the dry run of step 3 shows a
