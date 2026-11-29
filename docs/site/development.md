@@ -50,11 +50,13 @@ release, and the `Tests` workflow covers it until then. To release:
    release.
 
 A manual dispatch (Actions, Release, Run workflow) is the dry run: it builds and smokes each target and both platforms
-and pushes nothing. Run it on `main` after a change to a packaging input and ahead of each release. A release whose run
-fails for a reason in its commit is deleted with its tag and created again at the corrected commit behind a green dry
-run, as long as the run published no image tag and no archive under the version. Once an image tag or an archive is
-public, the correction ships as the next patch version. A release that the guard refuses for its prerelease mark is
-deleted with its tag and created again with the right mark at the same commit as long as no image tag and no archive of
-the version is public, since a second run of the workflow reads the first event and a changed mark starts no run, and a
-version with one of them public takes the next patch version. A change that an operator sees writes its entry under
-`## Unreleased`, the first section of the [changelog](changelog.md), and step 2 renames that heading to the version.
+and pushes nothing. Run it on `main` after a change to a packaging input and ahead of each release. A run of a release
+that fails behind an image's push and ahead of the step that writes the tags leaves untagged digests in the registry,
+and no image tag and no archive on the release. A release whose run fails for a reason in its commit is deleted with its
+tag and created again at the corrected commit behind a green dry run, as long as the run published no image tag and no
+archive under the version. Once an image tag or an archive is public, the correction ships as the next patch version. A
+release that the guard refuses for its prerelease mark is deleted with its tag and created again with the right mark at
+the same commit as long as no image tag and no archive of the version is public, since a second run of the workflow
+reads the first event and a changed mark starts no run, and a version with one of them public takes the next patch
+version. A change that an operator sees writes its entry under `## Unreleased`, the first section of the
+[changelog](changelog.md), and step 2 renames that heading to the version.
