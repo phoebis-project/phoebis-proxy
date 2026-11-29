@@ -223,6 +223,9 @@ expect_status "a dispatch of 0.1a0" 1
 tree=$(new_tree 0.1.0-rc+1 0.1.0-rc+1)
 run_block "$tmp/decide.sh" "$tree" EVENT=workflow_dispatch
 expect_status "a dispatch of 0.1.0-rc+1" 1
+tree=$(new_tree 0.1.0rc1 0.1.0rc1)
+run_block "$tmp/decide.sh" "$tree" EVENT=workflow_dispatch
+expect_status "a dispatch of 0.1.0rc1" 1
 tree=$(new_tree 0.1.0-rc-1 0.1.0-rc-1)
 run_block "$tmp/decide.sh" "$tree" EVENT=workflow_dispatch
 expect_status "a dispatch of 0.1.0-rc-1" 0
@@ -235,6 +238,15 @@ expect_status "a dispatch of 1.0.0-rc.1.2" 0
 tree=$(new_tree 1.0.0-a 1.0.0-a)
 run_block "$tmp/decide.sh" "$tree" EVENT=workflow_dispatch
 expect_status "a dispatch of 1.0.0-a" 0
+tree=$(new_tree 0.100.0 0.100.0)
+run_block "$tmp/decide.sh" "$tree" EVENT=workflow_dispatch
+expect_status "a dispatch of 0.100.0" 0
+tree=$(new_tree 0.1.0-10a 0.1.0-10a)
+run_block "$tmp/decide.sh" "$tree" EVENT=workflow_dispatch
+expect_status "a dispatch of 0.1.0-10a" 0
+tree=$(new_tree 0.1.0-RC 0.1.0-RC)
+run_block "$tmp/decide.sh" "$tree" EVENT=workflow_dispatch
+expect_status "a dispatch of 0.1.0-RC" 0
 
 # The .zip is the one archive with an ending of its own, so the first run leaves it out alone.
 block publish '~is missing' > "$tmp/archives.sh"
