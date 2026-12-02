@@ -44,7 +44,7 @@ docker run \
   --env PHOEBIS_PROXY_ALLOW=192.0.2.0/24 \
   --env PHOEBIS_PROXY_UPSTREAM=phoebis:8443 \
   --publish 8318:8318 \
-  ghcr.io/phoebis-project/phoebis-proxy:0.1.0
+  ghcr.io/phoebis-project/phoebis-proxy:latest
 ```
 
 The two values are those of the stack example. `192.0.2.0/24` stands for the network the connections arrive from, and

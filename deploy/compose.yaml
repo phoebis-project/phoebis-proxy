@@ -15,7 +15,7 @@ services:
     # The port stays inside the compose network, where the proxy reaches it by the service name, so no line below
     # publishes it.
     env_file: phoebis.env
-    image: ghcr.io/phoebis-project/phoebis:0.1.0
+    image: ghcr.io/phoebis-project/phoebis:latest
     ports:
       - "8317:8317"
       - "127.0.0.1:8081:8081"
@@ -45,7 +45,7 @@ services:
       # The proxy resolves the name at each CONNECT, so it needs no start order and no restart when the router's
       # container changes its address.
       PHOEBIS_PROXY_UPSTREAM: phoebis:8443
-    image: ghcr.io/phoebis-project/phoebis-proxy:0.1.0
+    image: ghcr.io/phoebis-project/phoebis-proxy:latest
     ports:
       - "8318:8318"
     restart: unless-stopped
