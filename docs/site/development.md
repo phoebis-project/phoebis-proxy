@@ -2,11 +2,12 @@
 
 ## Releasing
 
-A release publishes five archives with one `SHA256SUMS` file, and an image for two platforms. The `Release` workflow
-runs on a published release, on a manual dispatch, and on a pull request that touches one of its seven inputs:
-`.dockerignore`, `.github/workflows/release.yml`, `Cargo.lock`, `Cargo.toml`, `Dockerfile`, `LICENSE` and
-`rust-toolchain.toml`. It runs on no push, so a change to `src/` gets its release build with the next dry run or
-release, and the `Tests` workflow covers it until then. To release:
+A release publishes five archives with one `SHA256SUMS` file, and an image for two platforms, but for a release whose
+run failed: such a release stays on the releases page with its tag, and some or all of its archives and its image can be
+missing. The `Release` workflow runs on a published release, on a manual dispatch, and on a pull request that touches
+one of its seven inputs: `.dockerignore`, `.github/workflows/release.yml`, `Cargo.lock`, `Cargo.toml`, `Dockerfile`,
+`LICENSE` and `rust-toolchain.toml`. It runs on no push, so a change to `src/` gets its release build with the next dry
+run or release, and the `Tests` workflow covers it until then. To release:
 
 1. On the day of the release, resolve the Dockerfile's one pinned digest again, the runtime base's, under the tag that
    the comment above its `FROM` line names. `docker buildx imagetools inspect <tag>` prints the tag's current digest.
@@ -59,9 +60,13 @@ and pushes nothing. Run it on `main` after a change to a packaging input and ahe
 that fails behind an image's push and ahead of the step that writes the tags leaves untagged digests in the registry,
 and no image tag and no archive on the release. A release whose run fails for a reason in its commit keeps its tag on
 that commit, and the correction ships as the next patch version, whether or not an image tag or an archive of the
-version is public. The repository is public, so GitHub serves the tag and its source archive from the publication on,
-and a reader who took them keeps that tree under the version. A release that the guard refuses for its prerelease mark
-is deleted alone, and its tag stays on its commit. The release is then created again for that tag with the right mark,
-and its publication starts a new run. A second start of the first run does not help, since that run reads the first
-event, and a changed mark starts no run. A change that an operator sees writes its entry under `## Unreleased`, the
-first section of the [changelog](changelog.md), and step 2 renames that heading to the version.
+version is public. The same holds where the tag stands at a commit of another version: the guard refuses the release,
+the tag stays on that commit, and the next patch version is released from the right commit. The repository is public, so
+GitHub serves the tag and its source archive from the publication on, and a reader who took them keeps that tree under
+the version. The changelog section of the failed version stays as the tree at its tag holds it, and the next patch
+version gets a section of its own. A release that the guard refuses for its prerelease mark is deleted alone, and its
+tag stays on its commit. The release is then created again for that tag with the right mark, and its publication starts
+a new run. A second start of the first run does not help, since that run reads the first event, and a changed mark
+starts no run. Where GitHub refuses the second release for the kept tag, the release ships as the next patch version. A
+change that an operator sees writes its entry under `## Unreleased`, the first section of the [changelog](changelog.md),
+and step 2 renames that heading to the version.
