@@ -8,8 +8,11 @@
 # .zip missing and then with the five archives, since no run short of a release reaches that job. The step that writes
 # the image's tags runs with the stand-ins for docker and gh under scripts/tests/release-workflow-bin, which answer from
 # a fake registry and from files of invented answers, so the step reaches neither the registry nor GitHub. A step is
-# selected by its id or by a text of its block, so no step needs an id for a case. The yaml module of python3 reads the
-# workflow where it loads, and yq otherwise, since a host or a runner image can hold one of the two alone.
+# selected by its id or by a text of its block, so no step needs an id for a case. Each block is read through the yaml
+# module of python3 and through yq where the host holds both, and a block whose two texts differ ends the script, so
+# such a run proves both readers. A host or a runner image that holds one of the two reads through that one, and the
+# script's last line names each reader that read. yq is the tool of github.com/mikefarah/yq here, and a jq wrapper of
+# that name counts as none.
 set -euo pipefail
 
 here=$(cd "$(dirname "$0")/../.." && pwd)
@@ -18,12 +21,35 @@ tmp=$(mktemp -d)
 trap 'rm -rf "$tmp"' EXIT
 fail() { echo "FAIL $1" >&2; exit 1; }
 
-# Prints the run block of one step of a job. The selector is the step's id, or ~<text> for the one run block of the
-# job that holds the text. Fails where the job holds no such block or more than one.
-block() {
-  local job=$1 step=$2
-  if python3 -I -c 'import yaml' 2> /dev/null; then
-    python3 -I - "$workflow" "$job" "$step" <<'PY'
+# The readers that this host holds, in the order in which the last line names them.
+readers=()
+if python3 -I -c 'import yaml' 2> /dev/null; then readers+=("python3 yaml"); fi
+# The yq arm speaks the dialect of github.com/mikefarah/yq. A jq wrapper of the same name, such as the one that Debian's
+# package installs, has no strenv, so it reads nothing here.
+if command -v yq > /dev/null && [ "$(probe=ok yq -n 'strenv(probe)' 2> /dev/null)" = ok ]; then readers+=(yq); fi
+[ "${#readers[@]}" -gt 0 ] || fail "neither the yaml module of python3 nor yq reads the workflow"
+
+# Runs one read of the workflow through each reader of the host and prints its text. Fails where two readers print
+# different texts, so a filter of one reader that selects another value ends the script on a host that holds both.
+both() {
+  local what=$1 module_arm=$2 yq_arm=$3 reader text first
+  shift 3
+  for reader in "${readers[@]}"; do
+    case $reader in
+      yq) text=$("$yq_arm" "$@") || exit 1 ;;
+      *) text=$("$module_arm" "$@") || exit 1 ;;
+    esac
+    if [ "$reader" = "${readers[0]}" ]; then
+      first=$text
+    elif [ "$text" != "$first" ]; then
+      fail "the readers differ on $what"
+    fi
+  done
+  printf '%s\n' "$first"
+}
+
+block_module() {
+  python3 -I - "$workflow" "$1" "$2" <<'PY'
 import sys
 
 import yaml
@@ -39,22 +65,25 @@ if len(blocks) != 1:
     sys.exit(f"{file}: the job {job} holds {len(blocks)} run blocks for {step}")
 sys.stdout.write(blocks[0])
 PY
-  elif command -v yq > /dev/null; then
-    # The values reach yq through the environment, so no text of a selector is read as part of the expression. A step
-    # with no run is left out ahead of contains, since the manual does not say what contains answers for a null.
-    local filter count
-    if [[ $step == "~"* ]]; then
-      filter='select(has("run")) | select(.run | contains(strenv(text)))'
-    else
-      filter='select(has("run") and .id == strenv(step))'
-    fi
-    count=$(job=$job step=$step text=${step:1} yq "[.jobs[strenv(job)].steps[] | $filter] | length" "$workflow")
-    [ "$count" = 1 ] || fail "$workflow: the job $job holds $count run blocks for $step"
-    job=$job step=$step text=${step:1} yq ".jobs[strenv(job)].steps[] | $filter | .run" "$workflow"
-  else
-    fail "neither the yaml module of python3 nor yq reads the workflow"
-  fi
 }
+
+# The values reach yq through the environment, so no text of a selector is read as part of the expression. A step with
+# no run is left out ahead of contains, since the manual does not say what contains answers for a null.
+block_yq() {
+  local job=$1 step=$2 filter count
+  if [[ $step == "~"* ]]; then
+    filter='select(has("run")) | select(.run | contains(strenv(text)))'
+  else
+    filter='select(has("run") and .id == strenv(step))'
+  fi
+  count=$(job=$job step=$step text=${step:1} yq "[.jobs[strenv(job)].steps[] | $filter] | length" "$workflow")
+  [ "$count" = 1 ] || fail "$workflow: the job $job holds $count run blocks for $step"
+  job=$job step=$step text=${step:1} yq ".jobs[strenv(job)].steps[] | $filter | .run" "$workflow"
+}
+
+# Prints the run block of one step of a job. The selector is the step's id, or ~<text> for the one run block of the
+# job that holds the text. Fails where the job holds no such block or more than one.
+block() { both "the run block $2 of the job $1" block_module block_yq "$@"; }
 
 # Makes a throwaway tree and prints its path: a Cargo.toml whose [package] states the version, and a
 # docs/site/changelog.md with one line "## <heading>" per heading.
@@ -340,3 +369,8 @@ rm "$dir/github/tag.json"
 run_tag_step "$dir"
 expect_status "a publish whose release tag is gone" 1
 expect_tags_unmoved "a publish whose release tag is gone" "$dir"
+
+# The line names each reader that read, so a log shows whether a run compared the two.
+names=${readers[0]}
+[ "${#readers[@]}" -eq 1 ] || names="$names and ${readers[1]}"
+echo "release-workflow: ok ($names)"
