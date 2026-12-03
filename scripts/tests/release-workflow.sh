@@ -146,7 +146,10 @@ expect_output() {
 
 # FAIL <case> where the block printed no line equal to <line>.
 expect_line() {
-  grep -Fqx -- "$2" "$tmp/block.log" || fail "$1 printed no line $2"
+  if ! grep -Fqx -- "$2" "$tmp/block.log"; then
+    cat "$tmp/block.log" >&2
+    fail "$1 printed no line $2"
+  fi
 }
 
 # A case of the job publish runs on these invented values: the run's two members, two members of another build of the
@@ -329,9 +332,9 @@ expect_status "a dispatch of a version of 129 bytes that is not of the form" 1
 expect_line "a dispatch of a version of 129 bytes that is not of the form" \
   "Cargo.toml states a package version that is not X.Y.Z or X.Y.Z-suffix"
 
-# The matrix of the job binary names the targets, and the check's loop names them a second time, since a job cannot
-# read the matrix of another job. With each archive of the matrix left out in turn the check ends with status 1, and
-# with each present it ends with 0, so a target that stands in one of the two lists alone fails here.
+# The matrix of the job binary names the targets, and the check's loop names them a second time, since a job cannot read
+# the matrix of another job. With each archive of the matrix left out in turn the check ends with status 1, and with
+# each present it ends with 0, so a target that stands in one of the two lists alone fails here.
 block publish '~is missing' > "$tmp/archives.sh"
 text=$(archive_endings)
 mapfile -t endings <<< "$text"
@@ -393,8 +396,8 @@ expect_status "a publish whose registry fails the read of the version tag" 1
 expect_tags_unmoved "a publish whose registry fails the read of the version tag" "$dir"
 
 # The case "a publish with no version tag" above holds each answer as published. Each case below, but the one where the
-# release and the event both carry the prerelease mark, changes one answer of the release or of its tag, so its own
-# stop alone can end the step.
+# release and the event both carry the prerelease mark, changes one answer of the release or of its tag, so its own stop
+# alone can end the step.
 dir=$(new_publish_case)
 rm "$dir/github/release.json"
 run_tag_step "$dir"
