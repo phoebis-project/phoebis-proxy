@@ -9,10 +9,10 @@
 # that job. The step that writes the image's tags runs with the stand-ins for docker and gh under
 # scripts/tests/release-workflow-bin, which answer from a fake registry and from files of invented answers, so the step
 # reaches neither the registry nor GitHub. A step is selected by its id or by a text of its block, so no step needs an
-# id for a case. Each block is read through the yaml module of python3 and through yq where the host holds both, and a
-# block whose two texts differ ends the script, so such a run proves both readers. A host or a runner image that holds
-# one of the two reads through that one, and the script's last line names each reader that read. yq is the tool of
-# github.com/mikefarah/yq here, and a jq wrapper of that name counts as none.
+# id for a case. Each read of the workflow goes through the yaml module of python3 and through yq where the host holds
+# both, and a read whose two texts differ ends the script, so such a run proves both readers. A host or a runner image
+# that holds one of the two reads through that one, and the script's last line names each reader that read. yq is the
+# tool of github.com/mikefarah/yq here, and a jq wrapper of that name counts as none.
 set -euo pipefail
 
 here=$(cd "$(dirname "$0")/../.." && pwd)
