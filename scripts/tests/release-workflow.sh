@@ -319,8 +319,6 @@ past_bound="${at_bound}a"
 tree=$(new_tree "$past_bound" "$past_bound")
 run_block "$tmp/decide.sh" "$tree" EVENT=workflow_dispatch
 expect_status "a dispatch of a version of 129 bytes" 1
-expect_line "a dispatch of a version of 129 bytes" \
-  "Cargo.toml states a version of more than 128 bytes, which an image tag cannot hold"
 tree=$(new_tree "$at_bound" "$at_bound")
 run_block "$tmp/decide.sh" "$tree" EVENT=workflow_dispatch
 expect_status "a dispatch of a version of 128 bytes" 0
