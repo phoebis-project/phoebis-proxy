@@ -37,10 +37,14 @@ jobs:
       - id: decide
         env:
           EVENT: ${{ github.event_name }}
+          # A range such as [A-Za-z] follows the locale's order of characters, and a length counts characters. Under
+          # this locale the form below reads the same on each runner, and a character is a byte.
+          LC_ALL: C
           PRERELEASE: ${{ github.event.release.prerelease }}
           TAG: ${{ github.event.release.tag_name }}
         run: |
-          version=$(sed -n '/^\[package\]/,/^\[/{s/^version = "\([^"]*\)"$/\1/p}' Cargo.toml)
+          # A carriage return at a line's end is dropped first, so a manifest with CRLF line endings reads its version.
+          version=$(sed -n '/^\[package\]/,/^\[/{s/\r$//;s/^version = "\([^"]*\)"$/\1/p}' Cargo.toml)
           if ! { [ -n "$version" ] && [ "$(printf '%s\n' "$version" | wc -l)" = 1 ]; }; then
             echo "Cargo.toml has no single package version"
             exit 1
@@ -53,6 +57,11 @@ jobs:
           form="^$num\.$num\.$num(-$part(\.$part)*)?\$"
           printf '%s' "$version" | grep -Eq "$form" \
             || { echo "Cargo.toml states a package version that is not X.Y.Z or X.Y.Z-suffix"; exit 1; }
+          # The publish job writes the version as an image tag, and an image tag holds 128 bytes at most. So a longer
+          # version is refused here, where a pull request or a dry run shows it. Under LC_ALL=C a character is a byte,
+          # and the release's tag has to equal the version, so the one test bounds both.
+          [ "${#version}" -le 128 ] \
+            || { echo "Cargo.toml states a version of more than 128 bytes, which an image tag cannot hold"; exit 1; }
           # The heading is compared as fixed text and never as a pattern: a line matches where it is the heading or
           # goes on behind it with a space. A carriage return at a line's end is dropped first, so a page with CRLF
           # line endings reads the same.
@@ -346,7 +355,7 @@ jobs:
           # A release or its tag can change behind the event while the legs build. So both are read again here, and the
           # step writes no tag where one differs from the publication. No line prints a value of an answer.
           release=$(gh api "repos/$GITHUB_REPOSITORY/releases/$RELEASE_ID" 2> /dev/null) \
-            || { echo "the release of '$VERSION' is gone"; exit 1; }
+            || { echo "the read of the release of '$VERSION' failed, or the release is gone"; exit 1; }
           [ "$(jq -r '.draft' <<< "$release")" = false ] \
             || { echo "the release of '$VERSION' is a draft again"; exit 1; }
           [ "$(jq -r '.tag_name' <<< "$release")" = "$VERSION" ] \
@@ -354,8 +363,10 @@ jobs:
           [ "$(jq -r '.prerelease' <<< "$release")" = "$EVENT_PRERELEASE" ] \
             || { echo "the prerelease mark of the release '$VERSION' changed behind its publication"; exit 1; }
           tagged=$(gh api "repos/$GITHUB_REPOSITORY/commits/refs/tags/$VERSION" 2> /dev/null) || tagged='{}'
-          [ "$(jq -r '.sha // empty' <<< "$tagged")" = "$GITHUB_SHA" ] \
-            || { echo "the tag '$VERSION' no longer names the commit of this run"; exit 1; }
+          [ "$(jq -r '.sha // empty' <<< "$tagged")" = "$GITHUB_SHA" ] || {
+            echo "the read of the tag '$VERSION' failed, or the tag no longer names the commit of this run"
+            exit 1
+          }
           docker buildx imagetools create "${args[@]}" "${refs[@]}"
       - env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}

@@ -27,8 +27,10 @@ release, and the `Tests` workflow covers it until then. To release:
    notes. Create the release of a version with a suffix as a prerelease. Publishing it starts the workflow.
 4. On each event the guard refuses a package version that is not `X.Y.Z` or `X.Y.Z-suffix`, which holds for a number
    with a leading zero and for an empty part of a suffix too
-   (`Cargo.toml states a package version that is not X.Y.Z or X.Y.Z-suffix`). On a pull request and on a dry run it
-   refuses a changelog with no section for that version
+   (`Cargo.toml states a package version that is not X.Y.Z or X.Y.Z-suffix`), and a version of more than 128 bytes,
+   since the publish job writes the version as an image tag
+   (`Cargo.toml states a version of more than 128 bytes, which an image tag cannot hold`). On a pull request and on a
+   dry run it refuses a changelog with no section for that version
    (`docs/site/changelog.md has no '## {version}' section for the package version`), so the dry run of step 3 shows a
    missed heading before the release exists. On a release it refuses the release before anything builds when the tag has
    another form (`release tag '{TAG}' is not X.Y.Z or X.Y.Z-suffix`), differs from the package version

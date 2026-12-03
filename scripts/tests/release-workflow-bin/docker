@@ -7,13 +7,15 @@
 # An absent tag and a failed read end with status 1 and differ in their words alone, as buildx reports them.
 set -euo pipefail
 registry=${FAKE_REGISTRY:?}
-[ "$1 $2" = "buildx imagetools" ] || { echo "the stand-in knows no docker $*" >&2; exit 2; }
+[ "${1-} ${2-}" = "buildx imagetools" ] || { echo "the stand-in knows no docker $*" >&2; exit 2; }
 shift 2
+# index runs inside a command substitution, where bash drops errexit: without the exit below, a member that the
+# registry lacks ahead of the last would drop out of the list with no error.
 index() {
   local ref hex
   for ref in "$@"; do
     hex=${ref##*@sha256:}
-    jq -c --arg digest "sha256:$hex" '{digest: $digest, platform: .}' "$registry/members/$hex"
+    jq -c --arg digest "sha256:$hex" '{digest: $digest, platform: .}' "$registry/members/$hex" || exit 2
   done | jq -c -s '{schemaVersion: 2, mediaType: "application/vnd.oci.image.index.v1+json", manifests: .}'
 }
 case $1 in
@@ -26,6 +28,7 @@ case $1 in
       case $1 in
         --dry-run) dry=yes ;;
         -t) tags+=("${2##*:}"); shift ;;
+        -*) echo "the stand-in knows no flag $1 of docker buildx imagetools create" >&2; exit 2 ;;
         *) refs+=("$1") ;;
       esac
       shift

@@ -4,15 +4,15 @@
 # its own. The cases pin the refusals of the release arm of the guard's step, which no run short of a release reaches,
 # and the changelog section check of its other arm, which no run over the real tree can fail, since the real changelog
 # holds the version's section. The cases of the version's form run versions other than the one that the real tree holds,
-# each on a tree with its own section, so the pattern alone decides. The archive check of the job publish runs with the
-# .zip missing and then with the five archives, since no run short of a release reaches that job. The step that writes
-# the image's tags runs with the stand-ins for docker and gh under scripts/tests/release-workflow-bin, which answer from
-# a fake registry and from files of invented answers, so the step reaches neither the registry nor GitHub. A step is
-# selected by its id or by a text of its block, so no step needs an id for a case. Each block is read through the yaml
-# module of python3 and through yq where the host holds both, and a block whose two texts differ ends the script, so
-# such a run proves both readers. A host or a runner image that holds one of the two reads through that one, and the
-# script's last line names each reader that read. yq is the tool of github.com/mikefarah/yq here, and a jq wrapper of
-# that name counts as none.
+# each on a tree with its own section, so the pattern alone decides. The archive check of the job publish runs with each
+# archive of the binary job's matrix missing in turn and then with each present, since no run short of a release reaches
+# that job. The step that writes the image's tags runs with the stand-ins for docker and gh under
+# scripts/tests/release-workflow-bin, which answer from a fake registry and from files of invented answers, so the step
+# reaches neither the registry nor GitHub. A step is selected by its id or by a text of its block, so no step needs an
+# id for a case. Each block is read through the yaml module of python3 and through yq where the host holds both, and a
+# block whose two texts differ ends the script, so such a run proves both readers. A host or a runner image that holds
+# one of the two reads through that one, and the script's last line names each reader that read. yq is the tool of
+# github.com/mikefarah/yq here, and a jq wrapper of that name counts as none.
 set -euo pipefail
 
 here=$(cd "$(dirname "$0")/../.." && pwd)
@@ -85,6 +85,25 @@ block_yq() {
 # job that holds the text. Fails where the job holds no such block or more than one.
 block() { both "the run block $2 of the job $1" block_module block_yq "$@"; }
 
+matrix_module() {
+  python3 -I - "$workflow" <<'PY'
+import sys
+
+import yaml
+
+with open(sys.argv[1], encoding="utf-8") as handle:
+    entries = yaml.safe_load(handle)["jobs"]["binary"]["strategy"]["matrix"]["include"]
+for entry in entries:
+    print(f'{entry["target"]}.{entry["archive"]}')
+PY
+}
+
+matrix_yq() { yq '.jobs.binary.strategy.matrix.include[] | .target + "." + .archive' "$workflow"; }
+
+# Prints one line "<target>.<archive>" per entry of the matrix of the job binary, in the matrix's order: the ending of
+# the archive that the entry's leg uploads.
+archive_endings() { both "the matrix of the job binary" matrix_module matrix_yq; }
+
 # Makes a throwaway tree and prints its path: a Cargo.toml whose [package] states the version, and a
 # docs/site/changelog.md with one line "## <heading>" per heading.
 new_tree() {
@@ -123,6 +142,11 @@ expect_status() {
 # FAIL <case> where $tmp/output holds no line equal to <line>.
 expect_output() {
   grep -Fqx -- "$2" "$tmp/output" || fail "$1 wrote no line $2"
+}
+
+# FAIL <case> where the block printed no line equal to <line>.
+expect_line() {
+  grep -Fqx -- "$2" "$tmp/block.log" || fail "$1 printed no line $2"
 }
 
 # A case of the job publish runs on these invented values: the run's two members, two members of another build of the
@@ -233,6 +257,14 @@ printf '# Changelog\r\n\r\n## 0.1.0\r\n\r\n- One entry.\r\n' > "$tree/docs/site/
 run_block "$tmp/decide.sh" "$tree" EVENT=workflow_dispatch TAG= PRERELEASE=
 expect_status "a dispatch over a changelog with CRLF line endings" 0
 
+# The guard reads the manifest by lines, as it reads the changelog, so a carriage return at a line's end is no part of
+# the version.
+tree=$(new_tree 0.1.0 0.1.0)
+printf '[package]\r\nname = "phoebis-proxy"\r\nversion = "0.1.0"\r\n' > "$tree/Cargo.toml"
+run_block "$tmp/decide.sh" "$tree" EVENT=workflow_dispatch
+expect_status "a dispatch over a Cargo.toml with CRLF line endings" 0
+expect_output "a dispatch over a Cargo.toml with CRLF line endings" version=0.1.0
+
 # Each tree holds its version's section, so the form alone decides.
 tree=$(new_tree 01.2.3 01.2.3)
 run_block "$tmp/decide.sh" "$tree" EVENT=workflow_dispatch
@@ -277,19 +309,53 @@ tree=$(new_tree 0.1.0-RC 0.1.0-RC)
 run_block "$tmp/decide.sh" "$tree" EVENT=workflow_dispatch
 expect_status "a dispatch of 0.1.0-RC" 0
 
-# The .zip is the one archive with an ending of its own, so the first run leaves it out alone.
+# The bound is 128 bytes: the six of "0.1.0-", three times the forty letters and two more make 128, and one more 129.
+letters=aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
+at_bound="0.1.0-$letters$letters${letters}aa"
+past_bound="${at_bound}a"
+tree=$(new_tree "$past_bound" "$past_bound")
+run_block "$tmp/decide.sh" "$tree" EVENT=workflow_dispatch
+expect_status "a dispatch of a version of 129 bytes" 1
+expect_line "a dispatch of a version of 129 bytes" \
+  "Cargo.toml states a version of more than 128 bytes, which an image tag cannot hold"
+tree=$(new_tree "$at_bound" "$at_bound")
+run_block "$tmp/decide.sh" "$tree" EVENT=workflow_dispatch
+expect_status "a dispatch of a version of 128 bytes" 0
+# A version that is past the bound and not of the form gets the form's message, as a malformed version of each length
+# does.
+tree=$(new_tree "$at_bound+" "$at_bound+")
+run_block "$tmp/decide.sh" "$tree" EVENT=workflow_dispatch
+expect_status "a dispatch of a version of 129 bytes that is not of the form" 1
+expect_line "a dispatch of a version of 129 bytes that is not of the form" \
+  "Cargo.toml states a package version that is not X.Y.Z or X.Y.Z-suffix"
+
+# The matrix of the job binary names the targets, and the check's loop names them a second time, since a job cannot
+# read the matrix of another job. With each archive of the matrix left out in turn the check ends with status 1, and
+# with each present it ends with 0, so a target that stands in one of the two lists alone fails here.
 block publish '~is missing' > "$tmp/archives.sh"
-runner=$(mktemp -d "$tmp/runner.XXXXXX")
-mkdir "$runner/assets"
-touch "$runner/assets/phoebis-proxy-0.1.0-aarch64-apple-darwin.tar.gz" \
-  "$runner/assets/phoebis-proxy-0.1.0-aarch64-unknown-linux-musl.tar.gz" \
-  "$runner/assets/phoebis-proxy-0.1.0-x86_64-apple-darwin.tar.gz" \
-  "$runner/assets/phoebis-proxy-0.1.0-x86_64-unknown-linux-musl.tar.gz"
+text=$(archive_endings)
+mapfile -t endings <<< "$text"
+
+# Makes a runner's directory whose assets/ holds each archive of the matrix but the one that the argument names, and
+# prints its path.
+new_assets() {
+  local dir ending
+  dir=$(mktemp -d "$tmp/runner.XXXXXX")
+  mkdir "$dir/assets"
+  for ending in "${endings[@]}"; do
+    [ "$ending" = "$1" ] || touch "$dir/assets/phoebis-proxy-0.1.0-$ending"
+  done
+  echo "$dir"
+}
+
+for left_out in "${endings[@]}"; do
+  runner=$(new_assets "$left_out")
+  run_block "$tmp/archives.sh" "$runner" RUNNER_TEMP="$runner" VERSION=0.1.0
+  expect_status "a publish whose assets lack the archive $left_out" 1
+done
+runner=$(new_assets "")
 run_block "$tmp/archives.sh" "$runner" RUNNER_TEMP="$runner" VERSION=0.1.0
-expect_status "a publish whose assets lack the .zip" 1
-touch "$runner/assets/phoebis-proxy-0.1.0-x86_64-pc-windows-msvc.zip"
-run_block "$tmp/archives.sh" "$runner" RUNNER_TEMP="$runner" VERSION=0.1.0
-expect_status "a publish whose assets hold the five archives" 0
+expect_status "a publish whose assets hold each archive of the matrix" 0
 
 # The version's tag names two other digests ahead of the run, written with the fake's own create.
 dir=$(new_publish_case)
@@ -326,12 +392,9 @@ run_tag_step "$dir"
 expect_status "a publish whose registry fails the read of the version tag" 1
 expect_tags_unmoved "a publish whose registry fails the read of the version tag" "$dir"
 
-# The first case holds each answer as published. Each other case, but the one where the release and the event both carry
-# the prerelease mark, changes one answer of the release or of its tag, so its own stop alone can end the step.
-dir=$(new_publish_case)
-run_tag_step "$dir"
-expect_status "a publish whose release and release tag stand as published" 0
-expect_tags_written "a publish whose release and release tag stand as published" "$dir"
+# The case "a publish with no version tag" above holds each answer as published. Each case below, but the one where the
+# release and the event both carry the prerelease mark, changes one answer of the release or of its tag, so its own
+# stop alone can end the step.
 dir=$(new_publish_case)
 rm "$dir/github/release.json"
 run_tag_step "$dir"
