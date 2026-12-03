@@ -130,7 +130,7 @@ mod tests {
             port: 8443,
         };
         assert_eq!(
-            destination("api.anthropic.com.", 443, &upstream),
+            destination("API.Anthropic.com.", 443, &upstream),
             ("router.example", 8443)
         );
     }

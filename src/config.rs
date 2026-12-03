@@ -226,5 +226,6 @@ mod tests {
     fn a_mapped_entry_with_a_prefix_under_96_stays_an_ipv6_network() {
         let network: Network = "::ffff:0.0.0.0/95".parse().unwrap();
         assert!(network.contains("::fffe:0:1".parse().unwrap()));
+        assert!(!network.contains("192.0.2.1".parse().unwrap()));
     }
 }
