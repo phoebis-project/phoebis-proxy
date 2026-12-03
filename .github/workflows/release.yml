@@ -362,11 +362,11 @@ jobs:
             || { echo "the release of this run no longer names the tag '$VERSION'"; exit 1; }
           [ "$(jq -r '.prerelease' <<< "$release")" = "$EVENT_PRERELEASE" ] \
             || { echo "the prerelease mark of the release '$VERSION' changed behind its publication"; exit 1; }
-          tagged=$(gh api "repos/$GITHUB_REPOSITORY/commits/refs/tags/$VERSION" 2> /dev/null) || tagged='{}'
-          [ "$(jq -r '.sha // empty' <<< "$tagged")" = "$GITHUB_SHA" ] || {
+          if ! tagged=$(gh api "repos/$GITHUB_REPOSITORY/commits/refs/tags/$VERSION" 2> /dev/null) \
+            || [ "$(jq -r '.sha' <<< "$tagged")" != "$GITHUB_SHA" ]; then
             echo "the read of the tag '$VERSION' failed, or the tag no longer names the commit of this run"
             exit 1
-          }
+          fi
           docker buildx imagetools create "${args[@]}" "${refs[@]}"
       - env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
