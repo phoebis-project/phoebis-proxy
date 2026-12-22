@@ -6,7 +6,7 @@ use tokio::io::{AsyncReadExt, AsyncWriteExt};
 use tokio::net::TcpListener;
 use tokio::time::timeout;
 
-use common::{connect, settings, start, Fake, BOUND};
+use common::{connect, settings, start, start_beyond_loopback, Fake, BOUND};
 
 /// Opens a tunnel for `target` and writes `hello` into it. The upstream of these tests answers `world` once it read
 /// `hello`, so the `world` read back shows that the tunnel ends at the upstream.
@@ -43,6 +43,14 @@ async fn a_feature_host_in_another_spelling_still_reaches_the_upstream() {
     let proxy = start(settings(&[], upstream.addr)).await;
 
     reaches_the_upstream(proxy.addr, "API.Anthropic.com.:443").await;
+}
+
+#[tokio::test]
+async fn a_listener_beyond_loopback_still_reaches_an_upstream_on_loopback() {
+    let upstream = Fake::start(b"hello", b"world").await;
+    let proxy = start_beyond_loopback(upstream.addr).await;
+
+    reaches_the_upstream(proxy.addr, "api.anthropic.com:443").await;
 }
 
 #[tokio::test]

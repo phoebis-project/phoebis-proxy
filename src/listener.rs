@@ -12,7 +12,7 @@ use tokio::net::{TcpListener, TcpStream};
 use tokio::time::{sleep, timeout};
 
 use crate::config::{authority, HostPort, LogLevel, Settings};
-use crate::tunnel;
+use crate::tunnel::{self, ConnectError};
 
 /// The most bytes a `CONNECT` head takes, its blank line included.
 const HEAD_LIMIT: usize = 8 * 1024;
@@ -34,6 +34,10 @@ struct Refusal {
 const BAD_REQUEST: Refusal = Refusal {
     status: 400,
     answer: b"HTTP/1.1 400 Bad Request\r\nContent-Length: 0\r\nConnection: close\r\n\r\n",
+};
+const FORBIDDEN: Refusal = Refusal {
+    status: 403,
+    answer: b"HTTP/1.1 403 Forbidden\r\nContent-Length: 0\r\nConnection: close\r\n\r\n",
 };
 const METHOD_NOT_ALLOWED: Refusal = Refusal {
     status: 405,
@@ -119,16 +123,36 @@ async fn serve_connection(mut client: TcpStream, settings: Arc<Settings>) {
         }
     };
     drop(head);
-    let (to_host, to_port) = tunnel::destination(&host, port, &settings.upstream);
-    let (from, to) = (HostPort(&host, port), HostPort(to_host, to_port));
-    let far = match tunnel::connect(to_host, to_port).await {
+    let destination = tunnel::destination(&host, port, &settings.upstream);
+    let (from, to) = (
+        HostPort(&host, port),
+        HostPort(destination.host, destination.port),
+    );
+    // On loopback the clients are programs of the proxy's own machine, which reach its loopback without the proxy. The
+    // operator names the upstream, so it may stand at any address.
+    let refuse_local = settings.beyond_loopback() && !destination.is_upstream;
+    let far = match tunnel::connect(destination.host, destination.port, refuse_local).await {
         Ok(far) => far,
-        Err(error) => {
+        Err(ConnectError::Refused) => {
+            debug(
+                &settings,
+                format_args!(
+                    "CONNECT {from} to {to}: {} after {:.1?}",
+                    FORBIDDEN.status,
+                    started.elapsed()
+                ),
+            );
+            let _ = client.write_all(FORBIDDEN.answer).await;
+            return;
+        }
+        Err(ConnectError::Failed(error)) => {
             // The default level shows an operator that the router cannot be reached, and the line names no target,
             // since the names a user's programs call stay at `debug`. A target that names the upstream's own address
             // writes it too, which shows no more than the start line. The line is written ahead of the 502, so it
             // stands in the log once the client has read the answer.
-            if to_host == settings.upstream.host && to_port == settings.upstream.port {
+            if destination.host == settings.upstream.host
+                && destination.port == settings.upstream.port
+            {
                 eprintln!("cannot reach the upstream {}: {error}", settings.upstream);
             }
             debug(

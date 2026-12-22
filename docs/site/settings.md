@@ -17,7 +17,8 @@ form with a prefix under 96, such as `::ffff:0.0.0.0/95`, stays the IPv6 network
 Where a list is set, on a loopback address too, the proxy serves a connection from a listed network alone. It closes
 each other connection before it reads a byte and sends no answer.
 
-**The listen address** is an IP address with a port.
+**The listen address** is an IP address with a port. Where it lies beyond loopback, the proxy refuses a `CONNECT` whose
+target resolves to a loopback, link-local or unspecified address alone, as [What a `CONNECT` gets](connect.md) says.
 
 **The log level** is `debug` or `info`, and [Logs](logs.md) names the lines of each.
 
@@ -26,5 +27,6 @@ an IP address, and an IPv6 address stands in brackets. The proxy resolves a name
 changed address needs no restart.
 
 The proxy refuses to start, with the reason on standard error, on an upstream that is no host with a port and on a
-listen address beyond loopback without an allow list. The proxy tunnels each host, so on an address that other machines
-reach it would be an open forward proxy for whoever reaches its port.
+listen address beyond loopback without an allow list. Apart from the targets that such a listener refuses, the proxy
+tunnels each host, so on an address that other machines reach it would be an open forward proxy for whoever reaches its
+port.

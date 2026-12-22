@@ -2,13 +2,14 @@
 
 use std::future::Future;
 use std::io;
+use std::net::{IpAddr, SocketAddr};
 use std::pin::Pin;
 use std::task::{ready, Context, Poll};
 use std::time::Duration;
 
 use socket2::SockRef;
 use tokio::io::{copy, AsyncWrite, AsyncWriteExt};
-use tokio::net::TcpStream;
+use tokio::net::{lookup_host, TcpStream};
 use tokio::time::{sleep, timeout, Sleep};
 
 use crate::config::{without_root, Upstream};
@@ -26,32 +27,97 @@ const WRITE_TIMEOUT: Duration = Duration::from_secs(5 * 60);
 /// bound to the same two names, so a third name here would get no certificate there.
 const FEATURE_HOSTS: [&str; 2] = ["api.anthropic.com", "mcp-proxy.anthropic.com"];
 
+/// Where a target's bytes go, and whether that is the upstream.
+pub(crate) struct Destination<'a> {
+    pub(crate) host: &'a str,
+    pub(crate) port: u16,
+    pub(crate) is_upstream: bool,
+}
+
 /// Where a target's bytes go: the upstream's host and port for a feature host on port 443, compared without case and
 /// without a trailing dot, and the target itself for each other target. A tunnel of a feature host to itself would let
 /// the client finish its TLS with the real host and send it the router key.
-pub(crate) fn destination<'a>(host: &'a str, port: u16, upstream: &'a Upstream) -> (&'a str, u16) {
+pub(crate) fn destination<'a>(host: &'a str, port: u16, upstream: &'a Upstream) -> Destination<'a> {
     let name = without_root(host);
     if port == 443
         && FEATURE_HOSTS
             .iter()
             .any(|feature| feature.eq_ignore_ascii_case(name))
     {
-        (upstream.host.as_str(), upstream.port)
+        Destination {
+            host: &upstream.host,
+            port: upstream.port,
+            is_upstream: true,
+        }
     } else {
-        (host, port)
+        Destination {
+            host,
+            port,
+            is_upstream: false,
+        }
     }
 }
 
-/// Connects to a destination within `CONNECT_TIMEOUT`.
-pub(crate) async fn connect(host: &str, port: u16) -> io::Result<TcpStream> {
-    timeout(CONNECT_TIMEOUT, TcpStream::connect((host, port)))
-        .await
-        .unwrap_or_else(|_| {
-            Err(io::Error::new(
-                io::ErrorKind::TimedOut,
-                "the connection attempt timed out",
-            ))
-        })
+/// Why a destination got no connection.
+pub(crate) enum ConnectError {
+    /// The lookup or the connection failed.
+    Failed(io::Error),
+    /// Each address of the host is one that `is_local` names.
+    Refused,
+}
+
+impl From<io::Error> for ConnectError {
+    fn from(error: io::Error) -> ConnectError {
+        ConnectError::Failed(error)
+    }
+}
+
+/// Whether an address reaches the proxy's own machine or its link: a loopback, link-local or unspecified address, an
+/// IPv4-mapped one read as its IPv4 address.
+fn is_local(address: IpAddr) -> bool {
+    match address.to_canonical() {
+        IpAddr::V4(address) => {
+            address.is_loopback() || address.is_link_local() || address.is_unspecified()
+        }
+        IpAddr::V6(address) => {
+            address.is_loopback() || address.is_unicast_link_local() || address.is_unspecified()
+        }
+    }
+}
+
+/// The addresses that `is_local` does not name, in their order, or the refusal where it names each of them.
+fn without_local(mut addresses: Vec<SocketAddr>) -> Result<Vec<SocketAddr>, ConnectError> {
+    addresses.retain(|address| !is_local(address.ip()));
+    if addresses.is_empty() {
+        return Err(ConnectError::Refused);
+    }
+    Ok(addresses)
+}
+
+/// Connects to a destination within `CONNECT_TIMEOUT`. With `refuse_local` it connects to no address that `is_local`
+/// names.
+pub(crate) async fn connect(
+    host: &str,
+    port: u16,
+    refuse_local: bool,
+) -> Result<TcpStream, ConnectError> {
+    let attempt = async {
+        // The one lookup of the host: the connect takes the addresses that passed, since a second lookup could answer
+        // another address than the one checked.
+        let mut addresses: Vec<SocketAddr> = lookup_host((host, port)).await?.collect();
+        // A lookup that answers no address is a failed connect and no refusal, so the empty list goes on to the
+        // connect, which fails with its own error.
+        if refuse_local && !addresses.is_empty() {
+            addresses = without_local(addresses)?;
+        }
+        Ok(TcpStream::connect(addresses.as_slice()).await?)
+    };
+    timeout(CONNECT_TIMEOUT, attempt).await.unwrap_or_else(|_| {
+        Err(ConnectError::Failed(io::Error::new(
+            io::ErrorKind::TimedOut,
+            "the connection attempt timed out",
+        )))
+    })
 }
 
 /// Sends `early`, the bytes the client wrote behind its head, to the far side, then copies bytes both ways until one
@@ -129,9 +195,36 @@ mod tests {
             host: "router.example".to_string(),
             port: 8443,
         };
+        let to = destination("API.Anthropic.com.", 443, &upstream);
+        assert_eq!((to.host, to.port), ("router.example", 8443));
+    }
+
+    #[test]
+    fn loopback_link_local_and_unspecified_addresses_are_local() {
+        assert!(is_local("127.0.0.1".parse().unwrap()));
+        assert!(is_local("::1".parse().unwrap()));
+        assert!(is_local("169.254.169.254".parse().unwrap()));
+        assert!(is_local("fe80::1".parse().unwrap()));
+        assert!(is_local("0.0.0.0".parse().unwrap()));
+        assert!(is_local("::".parse().unwrap()));
+        assert!(is_local("::ffff:127.0.0.1".parse().unwrap()));
+        assert!(!is_local("10.0.0.1".parse().unwrap()));
+    }
+
+    #[test]
+    fn a_name_keeps_the_addresses_that_are_not_local() {
+        let addresses = vec![
+            "127.0.0.1:443".parse().unwrap(),
+            "10.0.0.1:443".parse().unwrap(),
+            "[::1]:443".parse().unwrap(),
+            "10.0.0.2:443".parse().unwrap(),
+        ];
         assert_eq!(
-            destination("API.Anthropic.com.", 443, &upstream),
-            ("router.example", 8443)
+            without_local(addresses).ok(),
+            Some(vec![
+                "10.0.0.1:443".parse().unwrap(),
+                "10.0.0.2:443".parse().unwrap(),
+            ])
         );
     }
 }

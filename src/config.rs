@@ -130,6 +130,13 @@ pub struct Settings {
     pub upstream: Upstream,
 }
 
+impl Settings {
+    /// Whether the listen address stands beyond loopback, where other machines can reach the proxy.
+    pub(crate) fn beyond_loopback(&self) -> bool {
+        !self.listen.ip().to_canonical().is_loopback()
+    }
+}
+
 /// A host name without the root's dot. One trailing dot names the DNS root and is no part of the name.
 pub(crate) fn without_root(host: &str) -> &str {
     host.strip_suffix('.').unwrap_or(host)

@@ -4,7 +4,7 @@
 //! the other.
 #![allow(dead_code)]
 
-use std::net::SocketAddr;
+use std::net::{Ipv4Addr, SocketAddr};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
@@ -40,6 +40,17 @@ pub async fn start(settings: Settings) -> Running {
         _stop: stop,
         _task: task,
     }
+}
+
+/// A proxy that listens beyond loopback and admits the loopback network, with `addr` as the address a test connects to.
+pub async fn start_beyond_loopback(upstream: SocketAddr) -> Running {
+    let mut proxy = start(Settings {
+        listen: "0.0.0.0:0".parse().unwrap(),
+        ..settings(&["127.0.0.0/8"], upstream)
+    })
+    .await;
+    proxy.addr.set_ip(Ipv4Addr::LOCALHOST.into());
+    proxy
 }
 
 /// Settings for a test: `127.0.0.1:0`, the log at `info`, the given allow list and upstream.

@@ -17,7 +17,9 @@ the service name, so its upstream is `phoebis:8443`. It resolves that name at ea
 no start order, and the proxy needs no restart when the router's container changes its address. The proxy's own port,
 8318, is published to the network the clients come from.
 
-The proxy tunnels each host for whoever reaches its port, so a published port takes two guards together.
+The proxy tunnels each host for whoever reaches its port, so a published port takes two guards together. The one
+exception is a target that resolves to a loopback, link-local or unspecified address alone: the proxy of the example
+listens on `0.0.0.0:8318` in its container, beyond loopback, so it [refuses such a target](connect.md).
 
 **The allow list** names the network a connection arrives from as the proxy's listener sees it. A rootful Docker Engine
 on Linux maps a published port by NAT rules, so a client on another machine arrives under its own address and the list

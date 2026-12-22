@@ -57,9 +57,9 @@ impl Proxy {
     /// Checks the settings and binds the listen address.
     pub async fn bind(settings: Settings) -> Result<Proxy, StartError> {
         let listen = settings.listen;
-        // The proxy tunnels each host, so on an address other machines reach it is an open forward proxy unless a
-        // list names who may connect.
-        if settings.allow.is_empty() && !listen.ip().to_canonical().is_loopback() {
+        // The proxy tunnels each host but one at a loopback, link-local or unspecified address, so on an address other
+        // machines reach it is an open forward proxy unless a list names who may connect.
+        if settings.allow.is_empty() && settings.beyond_loopback() {
             return Err(StartError::OpenBind(listen));
         }
         let listener = TcpListener::bind(listen)
