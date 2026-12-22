@@ -44,9 +44,9 @@ means that the proxy cannot reach the router.
 Behind a 200 the proxy copies bytes in both directions until one side closes, and then closes the other. It reads none
 of them. A tunnel has no idle limit, and TCP keepalive is on for both of its sockets, so a dead peer ends it. The proxy
 sets no keepalive time, so the system's timing decides. On Linux's defaults, 7,200 idle seconds and then nine probes 75
-seconds apart, that ends a tunnel about two hours and eleven minutes after its peer died. Where a write toward one side
-waits five minutes without that side taking a byte, the proxy closes both sides. Each byte the side takes starts the
-five minutes again, so a slow reader keeps its tunnel however long the transfer runs.
+seconds apart, that ends a tunnel about two hours and eleven minutes after the last packet from its dead peer. Where a
+write toward one side waits five minutes without that side taking a byte, the proxy closes both sides. Each byte the
+side takes starts the five minutes again, so a slow reader keeps its tunnel however long the transfer runs.
 
 A client has 30 seconds to send its `CONNECT` head, and a head takes 8 KiB at most, its blank line included. The proxy
 closes a connection that passes either bound and sends no answer.
