@@ -4,16 +4,15 @@ use std::future::{pending, Future};
 use std::io;
 use std::net::SocketAddr;
 use std::sync::Arc;
-use std::thread;
 use std::time::Duration;
 
 use tokio::io::{copy, repeat, AsyncReadExt, AsyncWriteExt};
 use tokio::net::{TcpSocket, TcpStream};
-use tokio::sync::{mpsc, oneshot, Notify};
+use tokio::sync::{mpsc, Notify};
 use tokio::task;
 use tokio::time::{sleep, timeout};
 
-use common::{answer_head, connect, settings, start, Fake, BOUND};
+use common::{answer_head, connect, settings, start, within, Fake, BOUND};
 
 /// A far side of the test's own on `127.0.0.1:0`, which runs `serve` on each connection it accepts. The listener and
 /// its connections live until the test's runtime ends. Each connection keeps the small receive buffer the listener
@@ -44,21 +43,6 @@ where
 async fn the_tunnels_connection(stream: &mut TcpStream) -> bool {
     let mut go = [0; 2];
     stream.read_exact(&mut go).await.is_ok() && &go == b"go"
-}
-
-/// `work`'s output, or `None` where `work` takes longer than `BOUND` of real time. Meanwhile the paused clock moves on
-/// to the next timer each time the runtime has nothing else to do. The bound is a thread's, since a timer of the test
-/// would be one more point for the clock to move on to.
-async fn within<T>(work: impl Future<Output = T>) -> Option<T> {
-    let (expired, expiry) = oneshot::channel::<()>();
-    thread::spawn(move || {
-        thread::sleep(BOUND);
-        let _ = expired.send(());
-    });
-    tokio::select! {
-        output = work => Some(output),
-        _ = expiry => None,
-    }
 }
 
 /// `work`'s output, or `None` where `work` takes longer than `BOUND` of real time, with the paused clock held still

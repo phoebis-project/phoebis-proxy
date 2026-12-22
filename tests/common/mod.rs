@@ -4,8 +4,10 @@
 //! the other.
 #![allow(dead_code)]
 
+use std::future::Future;
 use std::net::{Ipv4Addr, SocketAddr};
 use std::sync::{Arc, Mutex};
+use std::thread;
 use std::time::Duration;
 
 use phoebis_proxy::{LogLevel, Proxy, Settings};
@@ -167,4 +169,19 @@ pub async fn answer_head(stream: &mut TcpStream) -> String {
         .await
         .expect("the proxy answers the CONNECT within five seconds");
     String::from_utf8(head).unwrap()
+}
+
+/// `work`'s output, or `None` where `work` takes longer than `BOUND` of real time. Meanwhile the paused clock moves on
+/// to the next timer each time the runtime has nothing else to do. The bound is a thread's, since a timer of the test
+/// would be one more point for the clock to move on to.
+pub async fn within<T>(work: impl Future<Output = T>) -> Option<T> {
+    let (expired, expiry) = oneshot::channel::<()>();
+    thread::spawn(move || {
+        thread::sleep(BOUND);
+        let _ = expired.send(());
+    });
+    tokio::select! {
+        output = work => Some(output),
+        _ = expiry => None,
+    }
 }
