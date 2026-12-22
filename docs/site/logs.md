@@ -13,10 +13,15 @@ At `debug` it adds the lines of a `CONNECT`, of a connection the allow list clos
 | Line | When |
 | --- | --- |
 | `closed a connection from <address>:<port>, outside the allow list` | The allow list closes a connection. The address is the source as the proxy's listener sees it. |
-| `CONNECT <target> to <destination>: 200, the tunnel closed after <duration>` | A tunnel closes. The target and the destination each read `<host>:<port>`, with an IPv6 host in brackets. |
+| `CONNECT <target> to <destination>: 200, the tunnel closed after <duration>, ended by the copy from <side> (<error>)` | A tunnel closes. The target and the destination each read `<host>:<port>`, with an IPv6 host in brackets. `<side>` is `the client` or `the far side`, and the part in round brackets stands only where the copy ended by an error. |
 | `CONNECT <target> to <destination>: 403 after <duration>` | The proxy refuses the target of a `CONNECT`, by the rule of [What a `CONNECT` gets](connect.md). The target and the destination each read `<host>:<port>`, with an IPv6 host in brackets. |
 | `CONNECT <target> to <destination>: 502 after <duration> (<error>)` | The proxy cannot reach the destination of a `CONNECT`. The target and the destination each read `<host>:<port>`, with an IPv6 host in brackets. |
 | `refused a request with <status>` | The proxy answers a request with 400 or 405. The line holds the status alone. |
+
+A tunnel ends with the first of its two copies to end, the one from the client or the one from the far side. A side that
+closes in order ends the copy from that side with no error. A close with bytes still on their way can end either copy
+with the error of a reset. A copy also fails by its write toward the other side: where that side takes no byte for five
+minutes, the copy ends with `the socket took no byte for 300s`, which is the proxy's own limit.
 
 A `CONNECT` line names the target and where its bytes went, the upstream or the target itself. It names a host that a
 user's programs call, which is why it stays at `debug`. A `CONNECT` whose target the proxy cannot parse writes the line

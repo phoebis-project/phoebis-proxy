@@ -13,6 +13,10 @@ the first release, 0.1.0.
 - `deploy/compose.yaml` and the `docker run` example of the installation page name the images by the tag `latest`, where
   they named `0.1.0`. With it, `docker compose pull` fetches the newest release of the router and of the proxy, so an
   operator takes the router's backup of [Upgrades and renewals](../router/operations.md#upgrades) ahead of the pull.
+- At `debug`, the line of a closed tunnel names the copy that ended the tunnel, from the client or from the far side,
+  and the error of that copy where it has one. The proxy's own limit of five minutes on a write that takes no byte is
+  one of these errors. A program that reads the line of 0.1.0 finds more text behind the duration. [Logs](logs.md)
+  holds the form.
 
 ## 0.1.0
 

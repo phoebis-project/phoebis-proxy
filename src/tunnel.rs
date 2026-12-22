@@ -1,5 +1,6 @@
 //! Where a target's bytes go, the connection there and the copy between the two sockets.
 
+use std::fmt;
 use std::future::Future;
 use std::io;
 use std::net::{IpAddr, SocketAddr};
@@ -120,9 +121,36 @@ pub(crate) async fn connect(
     })
 }
 
+/// How a tunnel ended: the copy that ended first, and its error where it ended by one.
+pub(crate) struct End {
+    copy: CopyFrom,
+    error: Option<io::Error>,
+}
+
+/// A copy, by the side it reads. Its error can come from its read or from its write toward the other side, and
+/// `tokio::io::copy` does not say which, so an end names the copy and blames neither side.
+enum CopyFrom {
+    Client,
+    FarSide,
+}
+
+impl fmt::Display for End {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        let side = match self.copy {
+            CopyFrom::Client => "the client",
+            CopyFrom::FarSide => "the far side",
+        };
+        write!(f, "ended by the copy from {side}")?;
+        if let Some(error) = &self.error {
+            write!(f, " ({error})")?;
+        }
+        Ok(())
+    }
+}
+
 /// Sends `early`, the bytes the client wrote behind its head, to the far side, then copies bytes both ways until one
 /// side ends or a write toward one side takes no byte for `WRITE_TIMEOUT`.
-pub(crate) async fn carry(mut client: TcpStream, mut far: TcpStream, early: &[u8]) {
+pub(crate) async fn carry(mut client: TcpStream, mut far: TcpStream, early: &[u8]) -> End {
     for stream in [&client, &far] {
         // A tunnel has no idle limit, so keepalive is what ends one whose peer died without a close. A socket that
         // refuses either option still carries its bytes, so a refusal is no reason to end the tunnel.
@@ -134,14 +162,21 @@ pub(crate) async fn carry(mut client: TcpStream, mut far: TcpStream, early: &[u8
     let (mut far_read, far_write) = far.split();
     let mut client_write = Limited::new(client_write);
     let mut far_write = Limited::new(far_write);
-    if far_write.write_all(early).await.is_err() {
-        return;
+    if let Err(error) = far_write.write_all(early).await {
+        return End {
+            copy: CopyFrom::Client,
+            error: Some(error),
+        };
     }
     // The first copy to end, by a close or by an error, ends the tunnel: both sockets drop on the return, so the other
     // side reads its end, and nothing its peer sends after that is carried.
-    tokio::select! {
-        _ = copy(&mut client_read, &mut far_write) => {}
-        _ = copy(&mut far_read, &mut client_write) => {}
+    let (copy, ended) = tokio::select! {
+        ended = copy(&mut client_read, &mut far_write) => (CopyFrom::Client, ended),
+        ended = copy(&mut far_read, &mut client_write) => (CopyFrom::FarSide, ended),
+    };
+    End {
+        copy,
+        error: ended.err(),
     }
 }
 
@@ -173,7 +208,12 @@ impl<W: AsyncWrite + Unpin> AsyncWrite for Limited<W> {
             .stall
             .get_or_insert_with(|| Box::pin(sleep(WRITE_TIMEOUT)));
         ready!(stall.as_mut().poll(cx));
-        Poll::Ready(Err(io::ErrorKind::TimedOut.into()))
+        // The words tell this limit apart from the system's own `TimedOut`, which a socket that died under keepalive
+        // fails with.
+        Poll::Ready(Err(io::Error::new(
+            io::ErrorKind::TimedOut,
+            format!("the socket took no byte for {WRITE_TIMEOUT:?}"),
+        )))
     }
 
     fn poll_flush(mut self: Pin<&mut Self>, cx: &mut Context<'_>) -> Poll<io::Result<()>> {
@@ -187,7 +227,28 @@ impl<W: AsyncWrite + Unpin> AsyncWrite for Limited<W> {
 
 #[cfg(test)]
 mod tests {
+    use std::thread;
+
+    use tokio::io::repeat;
+    use tokio::net::TcpListener;
+    use tokio::sync::oneshot;
+
     use super::*;
+
+    /// Two ends of one loopback connection. The accept takes the connection of this pair alone, so a stray one, as a
+    /// port scanner opens, is passed over.
+    async fn socket_pair() -> (TcpStream, TcpStream) {
+        let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let near = TcpStream::connect(listener.local_addr().unwrap())
+            .await
+            .unwrap();
+        loop {
+            let (other, peer) = listener.accept().await.unwrap();
+            if peer == near.local_addr().unwrap() {
+                return (near, other);
+            }
+        }
+    }
 
     #[test]
     fn a_feature_host_with_a_root_dot_goes_to_the_upstream() {
@@ -225,6 +286,37 @@ mod tests {
                 "10.0.0.1:443".parse().unwrap(),
                 "10.0.0.2:443".parse().unwrap(),
             ])
+        );
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn a_write_past_the_limit_ends_the_tunnel_with_the_limits_own_error() {
+        let (mut client, client_side) = socket_pair().await;
+        // The far side's end stays open and unread, so the tunnel's write toward it stands once the buffers are full.
+        let (far_side, _unread) = socket_pair().await;
+        tokio::spawn(async move { copy(&mut repeat(0), &mut client).await });
+        // The bound is a thread's, since a timer of the test would be one more point for the paused clock to move on
+        // to.
+        let (expired, expiry) = oneshot::channel::<()>();
+        thread::spawn(move || {
+            thread::sleep(Duration::from_secs(5));
+            let _ = expired.send(());
+        });
+
+        let end = tokio::select! {
+            end = carry(client_side, far_side, b"") => end,
+            _ = expiry => panic!("the tunnel still stood after five seconds of real time"),
+        };
+
+        assert!(matches!(end.copy, CopyFrom::Client));
+        let error = end.error.as_ref().expect("the end holds the copy's error");
+        assert_eq!(error.kind(), io::ErrorKind::TimedOut);
+        // Neither a bare kind nor an error of the system holds an inner error.
+        let own = error.get_ref().expect("the error has words of its own");
+        let text = end.to_string();
+        assert!(
+            text.contains(&own.to_string()),
+            "the end {text:?} leaves its error out"
         );
     }
 }

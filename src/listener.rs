@@ -171,11 +171,11 @@ async fn serve_connection(mut client: TcpStream, settings: Arc<Settings>) {
         return;
     }
     let opened = Instant::now();
-    tunnel::carry(client, far, &early).await;
+    let end = tunnel::carry(client, far, &early).await;
     debug(
         &settings,
         format_args!(
-            "CONNECT {from} to {to}: 200, the tunnel closed after {:.1?}",
+            "CONNECT {from} to {to}: 200, the tunnel closed after {:.1?}, {end}",
             opened.elapsed()
         ),
     );

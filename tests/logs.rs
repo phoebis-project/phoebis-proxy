@@ -139,3 +139,43 @@ fn the_info_log_holds_no_destination_of_a_failed_connect() {
 
     assert!(!log.contains("::1"), "the log holds the target: {log:?}");
 }
+
+#[test]
+fn the_debug_log_names_the_side_whose_close_ended_a_tunnel() {
+    let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+    let far = listener.local_addr().unwrap();
+    thread::spawn(move || {
+        for mut stream in listener.incoming().map_while(Result::ok) {
+            // The close follows a read of each byte the test sends, so it carries no reset. A connection that sends
+            // nothing, as a port scanner or a monitoring daemon opens, waits in its read and holds up no other.
+            thread::spawn(move || {
+                let _ = stream.read_exact(&mut [0; 2]);
+            });
+        }
+    });
+    let child = Child::start("debug");
+    let proxy = child.listen_address();
+
+    let mut client = TcpStream::connect(proxy).unwrap();
+    client.set_read_timeout(Some(BOUND)).unwrap();
+    client
+        .write_all(format!("CONNECT {far} HTTP/1.1\r\nHost: {far}\r\n\r\n").as_bytes())
+        .unwrap();
+    let mut status = [0; 13];
+    client
+        .read_exact(&mut status)
+        .expect("the proxy answers the CONNECT within five seconds");
+    assert_eq!(&status, b"HTTP/1.1 200 ");
+    client.write_all(b"go").unwrap();
+
+    // The proxy closes the client's socket ahead of the line, so a wait for that close and a kill behind it could lose
+    // the line.
+    let line = child
+        .lines
+        .recv_timeout(BOUND)
+        .expect("the proxy writes the tunnel's line within five seconds");
+    assert!(
+        line.contains("the far side"),
+        "the line names another end: {line:?}"
+    );
+}
