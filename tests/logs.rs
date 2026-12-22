@@ -1,4 +1,5 @@
-//! The log, read from the standard error of the built binary, since the library has no other reader of it.
+//! The log and the exit status of the built binary. The log is read from its standard error, since the library has no
+//! other reader of it.
 
 mod common;
 
@@ -178,4 +179,29 @@ fn the_debug_log_names_the_side_whose_close_ended_a_tunnel() {
         line.contains("the far side"),
         "the line names another end: {line:?}"
     );
+}
+
+#[cfg(unix)]
+#[test]
+fn a_termination_signal_ends_the_binary_with_status_0() {
+    let mut child = Child::start("info");
+    // The binary writes its start line once its signal handlers stand.
+    child.listen_address();
+
+    // The standard library sends no signal other than SIGKILL.
+    let sent = Command::new("sh")
+        .args(["-c", "kill -s TERM \"$0\""])
+        .arg(child.process.id().to_string())
+        .status()
+        .expect("the shell starts");
+    assert!(sent.success(), "the signal was not sent: {sent}");
+
+    // The process holds the one write end of its standard error, so the lines end when it does.
+    assert_eq!(
+        child.lines.recv_timeout(BOUND),
+        Err(mpsc::RecvTimeoutError::Disconnected),
+        "the binary still ran or wrote a line after the signal"
+    );
+    let status = child.process.wait().unwrap();
+    assert_eq!(status.code(), Some(0), "the binary ended with {status}");
 }
