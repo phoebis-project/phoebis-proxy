@@ -30,3 +30,8 @@ The proxy refuses to start, with the reason on standard error, on an upstream th
 listen address beyond loopback without an allow list. Apart from the targets that such a listener refuses, the proxy
 tunnels each host, so on an address that other machines reach it would be an open forward proxy for whoever reaches its
 port.
+
+On SIGINT or SIGTERM, and on Windows on Ctrl+C, the proxy stops accepting, cuts each open tunnel and exits with
+status 0. A start that fails exits with 1, such as one on an address that cannot be bound or on a listen address beyond
+loopback without an allow list. A flag or a variable that the parser refuses exits with 2, an upstream that is no host
+with a port among them.

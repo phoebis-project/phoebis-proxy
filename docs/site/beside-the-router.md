@@ -21,6 +21,12 @@ The proxy tunnels each host for whoever reaches its port, so a published port ta
 exception is a target that resolves to a loopback, link-local or unspecified address alone: the proxy of the example
 listens on `0.0.0.0:8318` in its container, beyond loopback, so it [refuses such a target](connect.md).
 
+An address of the compose network is a private one and passes that rule, so each client that the allow list admits
+reaches the router's other ports inside the compose network through the proxy. `phoebis:8081` holds the console and the
+admin API behind the admin secret, and `phoebis:9464` the metrics, which ask for no credential. The example publishes
+both on the host's loopback alone, and that placement does not hold for an admitted client, so the allow list is the
+guard of both ports.
+
 **The allow list** names the network a connection arrives from as the proxy's listener sees it. A rootful Docker Engine
 on Linux maps a published port by NAT rules, so a client on another machine arrives under its own address and the list
 names the clients' network, as `192.0.2.0/24` does in the example. A connection that the engine's userland proxy carries
