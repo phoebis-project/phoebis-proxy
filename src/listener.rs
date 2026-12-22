@@ -133,37 +133,31 @@ async fn serve_connection(mut client: TcpStream, settings: Arc<Settings>) {
     let refuse_local = settings.beyond_loopback() && !destination.is_upstream;
     let far = match tunnel::connect(destination.host, destination.port, refuse_local).await {
         Ok(far) => far,
-        Err(ConnectError::Refused) => {
+        Err(error) => {
+            let (refusal, cause) = match error {
+                ConnectError::Refused => (FORBIDDEN, String::new()),
+                ConnectError::Failed(error) => {
+                    // The default level shows an operator that the router cannot be reached, and the line names no
+                    // target, since the names a user's programs call stay at `debug`. A target that names the
+                    // upstream's own address writes it too, which shows no more than the start line. The line is
+                    // written ahead of the 502, so it stands in the log once the client has read the answer.
+                    if destination.host == settings.upstream.host
+                        && destination.port == settings.upstream.port
+                    {
+                        eprintln!("cannot reach the upstream {}: {error}", settings.upstream);
+                    }
+                    (BAD_GATEWAY, format!(" ({error})"))
+                }
+            };
             debug(
                 &settings,
                 format_args!(
-                    "CONNECT {from} to {to}: {} after {:.1?}",
-                    FORBIDDEN.status,
+                    "CONNECT {from} to {to}: {} after {:.1?}{cause}",
+                    refusal.status,
                     started.elapsed()
                 ),
             );
-            let _ = client.write_all(FORBIDDEN.answer).await;
-            return;
-        }
-        Err(ConnectError::Failed(error)) => {
-            // The default level shows an operator that the router cannot be reached, and the line names no target,
-            // since the names a user's programs call stay at `debug`. A target that names the upstream's own address
-            // writes it too, which shows no more than the start line. The line is written ahead of the 502, so it
-            // stands in the log once the client has read the answer.
-            if destination.host == settings.upstream.host
-                && destination.port == settings.upstream.port
-            {
-                eprintln!("cannot reach the upstream {}: {error}", settings.upstream);
-            }
-            debug(
-                &settings,
-                format_args!(
-                    "CONNECT {from} to {to}: {} after {:.1?} ({error})",
-                    BAD_GATEWAY.status,
-                    started.elapsed()
-                ),
-            );
-            let _ = client.write_all(BAD_GATEWAY.answer).await;
+            let _ = client.write_all(refusal.answer).await;
             return;
         }
     };

@@ -113,12 +113,9 @@ pub(crate) async fn connect(
         }
         Ok(TcpStream::connect(addresses.as_slice()).await?)
     };
-    timeout(CONNECT_TIMEOUT, attempt).await.unwrap_or_else(|_| {
-        Err(ConnectError::Failed(io::Error::new(
-            io::ErrorKind::TimedOut,
-            "the connection attempt timed out",
-        )))
-    })
+    timeout(CONNECT_TIMEOUT, attempt)
+        .await
+        .map_err(|_| io::Error::new(io::ErrorKind::TimedOut, "the connection attempt timed out"))?
 }
 
 /// How a tunnel ended: the copy that ended first, and its error where it ended by one.
@@ -252,20 +249,14 @@ mod tests {
 
     #[test]
     fn a_feature_host_with_a_root_dot_goes_to_the_upstream() {
-        let upstream = Upstream {
-            host: "router.example".to_string(),
-            port: 8443,
-        };
+        let upstream: Upstream = "router.example:8443".parse().unwrap();
         let to = destination("API.Anthropic.com.", 443, &upstream);
         assert_eq!((to.host, to.port), ("router.example", 8443));
     }
 
     #[test]
     fn a_feature_host_on_another_port_goes_to_itself() {
-        let upstream = Upstream {
-            host: "router.example".to_string(),
-            port: 8443,
-        };
+        let upstream: Upstream = "router.example:8443".parse().unwrap();
         let to = destination("api.anthropic.com", 8443, &upstream);
         assert_eq!((to.host, to.port), ("api.anthropic.com", 8443));
     }
