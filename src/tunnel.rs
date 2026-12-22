@@ -261,6 +261,16 @@ mod tests {
     }
 
     #[test]
+    fn a_feature_host_on_another_port_goes_to_itself() {
+        let upstream = Upstream {
+            host: "router.example".to_string(),
+            port: 8443,
+        };
+        let to = destination("api.anthropic.com", 8443, &upstream);
+        assert_eq!((to.host, to.port), ("api.anthropic.com", 8443));
+    }
+
+    #[test]
     fn loopback_link_local_and_unspecified_addresses_are_local() {
         assert!(is_local("127.0.0.1".parse().unwrap()));
         assert!(is_local("::1".parse().unwrap()));
