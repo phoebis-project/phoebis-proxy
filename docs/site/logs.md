@@ -20,8 +20,9 @@ At `debug` it adds the lines of a `CONNECT`, of a connection the allow list clos
 
 A tunnel ends with the first of its two copies to end, the one from the client or the one from the far side. A side that
 closes in order ends the copy from that side with no error. A close with bytes still on their way can end either copy
-with the error of a reset. A copy also fails by its write toward the other side: where that side takes no byte for five
-minutes, the copy ends with `the socket took no byte for 300s`, which is the proxy's own limit.
+with the error of a reset. A copy also fails by its write toward the other side: where a write toward one side waits
+five minutes without that side taking a byte, the copy from the other side ends with
+`the socket took no byte for 300s`, which is the proxy's own limit.
 
 A `CONNECT` line names the target and where its bytes went, the upstream or the target itself. It names a host that a
 user's programs call, which is why it stays at `debug`. A `CONNECT` whose target the proxy cannot parse writes the line
