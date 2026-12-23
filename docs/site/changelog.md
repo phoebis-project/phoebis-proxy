@@ -3,7 +3,7 @@
 This page is for the operator reading what a release holds before an upgrade, with one section per release starting at
 the first release, 0.1.0.
 
-## Unreleased
+## 0.1.1
 
 - A proxy whose listen address lies beyond loopback, as in the image, answers `403 Forbidden` to a `CONNECT` whose
   target resolves to a loopback, link-local or unspecified address alone. Release 0.1.0 tunnels such a target, so a
