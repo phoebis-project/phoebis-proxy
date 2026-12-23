@@ -11,21 +11,26 @@ use std::thread;
 
 use common::BOUND;
 
-/// The built binary as a child process on `127.0.0.1:0`, with `router.example:8443` as its upstream, a name no test
-/// connects to. The drop ends the process, so a failed assertion leaves none behind.
+/// The built binary as a child process on `127.0.0.1:0`. The drop ends the process, so a failed assertion leaves
+/// none behind.
 struct Child {
     process: process::Child,
     lines: mpsc::Receiver<String>,
 }
 
 impl Child {
+    /// Starts the binary with `router.example:8443` as its upstream, a name no test connects to.
     fn start(level: &str) -> Child {
+        Child::with_upstream(level, "router.example:8443")
+    }
+
+    fn with_upstream(level: &str, upstream: &str) -> Child {
         let mut process = Command::new(env!("CARGO_BIN_EXE_phoebis-proxy"))
             .args([
                 "--listen",
                 "127.0.0.1:0",
                 "--upstream",
-                "router.example:8443",
+                upstream,
                 "--log-level",
                 level,
             ])
@@ -139,6 +144,39 @@ fn the_info_log_holds_no_destination_of_a_failed_connect() {
     let log = child.end();
 
     assert!(!log.contains("::1"), "the log holds the target: {log:?}");
+}
+
+#[test]
+fn the_info_log_reports_the_upstream_for_a_feature_host_alone() {
+    // A port the test held and closed.
+    let upstream = TcpListener::bind("127.0.0.1:0")
+        .unwrap()
+        .local_addr()
+        .unwrap()
+        .to_string();
+    let log_of = |target: &str| {
+        let mut child = Child::with_upstream("info", &upstream);
+        let answer = answer(
+            child.listen_address(),
+            &format!("CONNECT {target} HTTP/1.1\r\nHost: {target}\r\n\r\n"),
+        );
+        assert!(
+            answer.starts_with("HTTP/1.1 502 "),
+            "the CONNECT to {target} answered {answer:?}"
+        );
+        child.end()
+    };
+
+    let feature_host = log_of("api.anthropic.com:443");
+    assert!(
+        feature_host.contains("cannot reach the upstream"),
+        "the log of the feature host holds no such line: {feature_host:?}"
+    );
+    let direct = log_of(&upstream);
+    assert!(
+        !direct.contains("cannot reach the upstream"),
+        "a target at the upstream's own address wrote the line: {direct:?}"
+    );
 }
 
 #[test]

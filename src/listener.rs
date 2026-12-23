@@ -138,12 +138,9 @@ async fn serve_connection(mut client: TcpStream, settings: Arc<Settings>) {
                 ConnectError::Refused => (FORBIDDEN, String::new()),
                 ConnectError::Failed(error) => {
                     // The default level shows an operator that the router cannot be reached, and the line names no
-                    // target, since the names a user's programs call stay at `debug`. A target that names the
-                    // upstream's own address writes it too, which shows no more than the start line. The line is
-                    // written ahead of the 502, so it stands in the log once the client has read the answer.
-                    if destination.host == settings.upstream.host
-                        && destination.port == settings.upstream.port
-                    {
+                    // target, since the names a user's programs call stay at `debug`. The line is written ahead of
+                    // the 502, so it stands in the log once the client has read the answer.
+                    if destination.is_upstream {
                         eprintln!("cannot reach the upstream {}: {error}", settings.upstream);
                     }
                     (BAD_GATEWAY, format!(" ({error})"))

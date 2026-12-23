@@ -17,6 +17,9 @@ the first release, 0.1.0.
   and the error of that copy where it has one. The proxy's own limit of five minutes on a write that takes no byte is
   one of these errors. A program that reads the line of 0.1.0 finds more text behind the duration. [Logs](logs.md)
   holds the form.
+- `cannot reach the upstream` is written at the default level for a failed connect of a feature host alone. Release
+  0.1.0 also writes it where a client's own `CONNECT` names the upstream's host and port and fails. The failure of such
+  a `CONNECT` now shows in its `debug` line alone.
 
 ## 0.1.0
 
