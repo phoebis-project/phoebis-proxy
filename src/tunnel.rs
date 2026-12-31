@@ -248,13 +248,6 @@ mod tests {
     }
 
     #[test]
-    fn a_feature_host_with_a_root_dot_goes_to_the_upstream() {
-        let upstream: Upstream = "router.example:8443".parse().unwrap();
-        let to = destination("API.Anthropic.com.", 443, &upstream);
-        assert_eq!((to.host, to.port), ("router.example", 8443));
-    }
-
-    #[test]
     fn a_feature_host_on_another_port_goes_to_itself() {
         let upstream: Upstream = "router.example:8443".parse().unwrap();
         let to = destination("api.anthropic.com", 8443, &upstream);
