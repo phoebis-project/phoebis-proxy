@@ -24,11 +24,11 @@ directory:
 
 ```sh
 sha256sum --check --ignore-missing SHA256SUMS
-tar -xzf phoebis-proxy-0.1.0-x86_64-unknown-linux-musl.tar.gz
-./phoebis-proxy-0.1.0-x86_64-unknown-linux-musl/phoebis-proxy --version
+tar -xzf phoebis-proxy-<version>-x86_64-unknown-linux-musl.tar.gz
+./phoebis-proxy-<version>-x86_64-unknown-linux-musl/phoebis-proxy --version
 ```
 
-The last line prints `phoebis-proxy 0.1.0`. A start needs the upstream alone:
+The last line prints `phoebis-proxy <version>`. A start needs the upstream alone:
 `phoebis-proxy --upstream router.example:8443` listens on `127.0.0.1:8318` and serves the users of its own machine.
 
 ## From the image
