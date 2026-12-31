@@ -13,6 +13,7 @@ on:
       - Dockerfile
       - LICENSE
       - rust-toolchain.toml
+      - scripts/third-party-licenses.py
   release:
     types: [published]
   # The dry run builds and smokes every target and both platforms and pushes nothing.
@@ -251,6 +252,7 @@ jobs:
       - run: |
           mkdir "$ASSET"
           cp "$BIN" LICENSE "$ASSET/"
+          python3 -I scripts/third-party-licenses.py "$TARGET" > "$ASSET/THIRD-PARTY-LICENSES.txt"
           if [ "$ARCHIVE" = zip ]; then
             7z a -tzip "$ASSET.zip" "$ASSET"
           else

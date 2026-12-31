@@ -3,6 +3,11 @@
 This page is for the operator reading what a release holds before an upgrade, with one section per release starting at
 the first release, 0.1.0.
 
+## Unreleased
+
+- Each release archive and the image hold `THIRD-PARTY-LICENSES.txt`, the notices of the third-party code in the binary,
+  beside `LICENSE`. In the image both files stand under `/usr/share/doc/phoebis-proxy/`.
+
 ## 0.1.1
 
 - A proxy whose listen address lies beyond loopback, as in the image, answers `403 Forbidden` to a `CONNECT` whose

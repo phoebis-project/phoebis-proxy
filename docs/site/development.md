@@ -5,9 +5,9 @@
 A release publishes five archives with one `SHA256SUMS` file, and an image for two platforms, but for a release whose
 run failed: such a release stays on the releases page with its tag, and some or all of its archives and its image can be
 missing. The `Release` workflow runs on a published release, on a manual dispatch, and on a pull request that touches
-one of its seven inputs: `.dockerignore`, `.github/workflows/release.yml`, `Cargo.lock`, `Cargo.toml`, `Dockerfile`,
-`LICENSE` and `rust-toolchain.toml`. It runs on no push, so a change to `src/` gets its release build with the next dry
-run or release, and the `Tests` workflow covers it until then. To release:
+one of its eight inputs: `.dockerignore`, `.github/workflows/release.yml`, `Cargo.lock`, `Cargo.toml`, `Dockerfile`,
+`LICENSE`, `rust-toolchain.toml` and `scripts/third-party-licenses.py`. It runs on no push, so a change to `src/` gets
+its release build with the next dry run or release, and the `Tests` workflow covers it until then. To release:
 
 1. On the day of the release, resolve the Dockerfile's one pinned digest again, the runtime base's, under the tag that
    the comment above its `FROM` line names. `docker buildx imagetools inspect <tag>` prints the tag's current digest.
@@ -44,16 +44,17 @@ run or release, and the `Tests` workflow covers it until then. To release:
    pushes each by digest. Each image runs through `--version`, which must print `phoebis-proxy {VERSION}`. The run
    builds five archives, each on a runner of its own platform, for `aarch64-apple-darwin`, `aarch64-unknown-linux-musl`,
    `x86_64-apple-darwin`, `x86_64-pc-windows-msvc` and `x86_64-unknown-linux-musl`. Each binary runs through `--version`
-   as the images do, and the two Linux binaries pass a static link check. An archive holds the binary and the license,
-   as `phoebis-proxy-{VERSION}-{TARGET}.tar.gz`, or `.zip` for Windows. Once each image and each archive has passed, the
-   run checks that each of the five archives is there, that the version's own tag is among the tags to write and that
-   the pushed digests make a manifest list with amd64 and arm64, and it writes no tag where one of the three checks
-   fails. It writes no tag either where the registry holds the version's tag on another list than this run's. Directly
-   ahead of the tags the run reads the release again and writes no tag where the read of the release or of its tag
-   fails, where the release is gone or a draft, where its tag or its mark differs from the published one's, or where the
-   tag is gone or names another commit. It then publishes this run's list at `ghcr.io/phoebis-project/phoebis-proxy`
-   under `X.Y.Z`, `X.Y`, `X` (from major 1), `latest` and `sha-<short sha>`, with none of `X.Y`, `X` and `latest` for a
-   prerelease, and uploads the five archives with `SHA256SUMS` to the release.
+   as the images do, and the two Linux binaries pass a static link check. An archive holds the binary, the license and
+   the notices of the third-party code, as `phoebis-proxy-{VERSION}-{TARGET}.tar.gz`, or `.zip` for Windows. Once each
+   image and each archive has passed, the run checks that each of the five archives is there, that the version's own tag
+   is among the tags to write and that the pushed digests make a manifest list with amd64 and arm64, and it writes no
+   tag where one of the three checks fails. It writes no tag either where the registry holds the version's tag on
+   another list than this run's. Directly ahead of the tags the run reads the release again and writes no tag where the
+   read of the release or of its tag fails, where the release is gone or a draft, where its tag or its mark differs from
+   the published one's, or where the tag is gone or names another commit. It then publishes this run's list at
+   `ghcr.io/phoebis-project/phoebis-proxy` under `X.Y.Z`, `X.Y`, `X` (from major 1), `latest` and `sha-<short sha>`,
+   with none of `X.Y`, `X` and `latest` for a prerelease, and uploads the five archives with `SHA256SUMS` to the
+   release.
 
 A manual dispatch (Actions, Release, Run workflow) is the dry run: it builds and smokes each target and both platforms
 and pushes nothing. Run it on `main` after a change to a packaging input and ahead of each release. A run of a release

@@ -17,10 +17,10 @@ The [releases page](https://github.com/phoebis-project/phoebis-proxy/releases) h
 | macOS on x86_64 (Intel) | `phoebis-proxy-<version>-x86_64-apple-darwin.tar.gz` |
 | Windows on x86_64 | `phoebis-proxy-<version>-x86_64-pc-windows-msvc.zip` |
 
-An archive holds one directory, named as the archive without its extension, with `LICENSE` and the binary in it:
-`phoebis-proxy`, or `phoebis-proxy.exe` in the Windows archive. The two Linux binaries are statically linked.
-`SHA256SUMS` holds the SHA-256 sum of each archive. On Linux on x86_64, with the archive and `SHA256SUMS` in the current
-directory:
+An archive holds one directory, named as the archive without its extension, with `LICENSE`, `THIRD-PARTY-LICENSES.txt`
+and the binary in it: `phoebis-proxy`, or `phoebis-proxy.exe` in the Windows archive. `THIRD-PARTY-LICENSES.txt` holds
+the notices of the third-party code in the binary. The two Linux binaries are statically linked. `SHA256SUMS` holds the
+SHA-256 sum of each archive. On Linux on x86_64, with the archive and `SHA256SUMS` in the current directory:
 
 ```sh
 sha256sum --check --ignore-missing SHA256SUMS
@@ -34,8 +34,9 @@ The last line prints `phoebis-proxy <version>`. A start needs the upstream alone
 ## From the image
 
 The image is `ghcr.io/phoebis-project/phoebis-proxy`, built for `linux/amd64` and `linux/arm64` and tagged with the
-release's version. It holds the static binary on a base without a shell, runs as uid 65532 and declares no volume. The
-binary is the entry point, so each argument behind the image's name is an argument of the proxy.
+release's version. It holds the static binary on a base without a shell, runs as uid 65532 and declares no volume.
+`LICENSE` and `THIRD-PARTY-LICENSES.txt` stand under `/usr/share/doc/phoebis-proxy/`. The binary is the entry point, so
+each argument behind the image's name is an argument of the proxy.
 
 The image sets `PHOEBIS_PROXY_LISTEN` to `0.0.0.0:8318`, since a container's loopback is its own. That address lies
 beyond loopback, so a container starts only with an allow list. A run sets the upstream and the allow list and publishes
