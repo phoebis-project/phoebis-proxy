@@ -1,0 +1,25 @@
+name: Audit
+on:
+  # An advisory arrives with no change of the tree, so the audit runs on a schedule of its own, and no push or merge
+  # waits for it: Tests stays green for a pull request that caused no advisory. A change of the lock file runs it too.
+  pull_request:
+    paths:
+      - .github/workflows/audit.yml
+      - Cargo.lock
+  push:
+    branches:
+      - main
+    paths:
+      - Cargo.lock
+  schedule:
+    - cron: "17 5 * * 1"
+permissions:
+  contents: read
+jobs:
+  cargo:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - run: cargo install cargo-audit --locked --version 0.23.0
+      - run: cargo audit --file Cargo.lock
