@@ -32,8 +32,11 @@ jobs:
       # compiles the package with the features a release has.
       - run: cargo build --locked
       - run: cargo test --locked
+      # The packages of a build differ by system, and no push starts the release workflow. So each leg runs the script
+      # for its own target, and a package without a license text fails here, ahead of a release.
       - run: python3 -I scripts/third-party-licenses.py "$(rustc --print host-tuple)" > /dev/null
         shell: bash
-      # The release workflow runs each block that the script reads on ubuntu-24.04, so its cases run on this leg alone.
+      # The release workflow runs each block that scripts/tests/release-workflow.sh reads on ubuntu-24.04, so the cases
+      # of that script run on this leg alone.
       - if: matrix.os == 'ubuntu-24.04'
         run: bash scripts/tests/release-workflow.sh
